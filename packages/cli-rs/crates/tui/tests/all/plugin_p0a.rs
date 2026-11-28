@@ -143,6 +143,21 @@ fn the_composer_reads_and_edits_the_same_on_both_carriers() {
 }
 
 #[test]
+fn guarded_insert_only_edits_the_original_visible_composer() {
+    let setup = session();
+    setup.app.type_text("hello");
+    setup.app.press("left");
+    setup.app.press("left");
+    let id = setup.textarea().id();
+    let host = opencode_tui::plugins::host::host(&setup.tui);
+    host.edit_composer(abi::ComposerEdit::InsertIf { id, text: "XY".to_owned() });
+    setup.wait("the guarded insert", || setup.textarea().text() == "helXYlo");
+    host.edit_composer(abi::ComposerEdit::InsertIf { id: id + 1, text: "wrong".to_owned() });
+    setup.wait_for("Original prompt is no longer available");
+    assert_eq!(setup.textarea().text(), "helXYlo");
+}
+
+#[test]
 fn the_cursor_read_is_where_an_insert_goes() {
     let setup = session();
     for (text, lefts) in [("a\tb", 1), ("\tab\ncd", 4), ("e\u{301}x", 1), ("👨‍👩‍👧x", 1), ("日本語", 1)]

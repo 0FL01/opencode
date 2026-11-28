@@ -474,6 +474,7 @@ pub(super) fn definitions() -> Vec<(&'static str, Value)> {
             tagged!(ComposerEdit, "An edit of the composer.", {
                 Set { text: string() } { },
                 Insert { text: string() } { },
+                InsertIf { text: string(), id: uint64() } { },
                 Submit { } { },
             }),
         ),
@@ -626,7 +627,9 @@ pub(super) fn definitions() -> Vec<(&'static str, Value)> {
         ("PluginStatus", unit!(PluginStatus { Active, Inactive, Skipped, Failed, Pending, Declined })),
         (
             "Composer",
-            object!(Composer, "The composer on screen.", { text: string(), cursor: uint64(), focused: boolean() } { }),
+            object!(Composer, "The composer on screen.", { text: string(), cursor: uint64(), focused: boolean() } {
+                id: nullable(uint64()),
+            }),
         ),
         (
             "Tab",

@@ -5921,6 +5921,23 @@
         {
           "type": "object",
           "properties": {
+            "text": {
+              "type": "string"
+            },
+            "id": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18446744073709551615
+            },
+            "type": {
+              "const": "insert-if"
+            }
+          },
+          "required": ["type", "text", "id"]
+        },
+        {
+          "type": "object",
+          "properties": {
             "type": {
               "const": "submit"
             }
@@ -6649,6 +6666,18 @@
         },
         "focused": {
           "type": "boolean"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18446744073709551615
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": ["text", "cursor", "focused"],

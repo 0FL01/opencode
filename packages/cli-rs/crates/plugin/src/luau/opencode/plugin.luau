@@ -189,6 +189,7 @@ export type Composer = {
     text: string,
     cursor: number,
     focused: boolean,
+    id: number?,
 }
 
 --- An edit of the composer.
@@ -198,6 +199,10 @@ export type ComposerEdit = ({
 } | {
     text: string,
     type: "insert",
+} | {
+    text: string,
+    id: number,
+    type: "insert-if",
 } | {
     type: "submit",
 })
