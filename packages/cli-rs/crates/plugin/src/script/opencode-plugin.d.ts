@@ -113,6 +113,7 @@ declare module "opencode:plugin" {
     text: string
     cursor: number
     focused: boolean
+    id?: number | null
   }
 
   /** An edit of the composer. */
@@ -122,6 +123,10 @@ declare module "opencode:plugin" {
   } | {
     text: string
     type: "insert"
+  } | {
+    text: string
+    id: number
+    type: "insert-if"
   } | {
     type: "submit"
   }

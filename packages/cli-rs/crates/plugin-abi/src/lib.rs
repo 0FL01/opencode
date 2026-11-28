@@ -1891,6 +1891,9 @@ pub struct Composer {
     pub cursor: usize,
     /// The composer has the keyboard focus.
     pub focused: bool,
+    /// Stable identity of this composer for guarded asynchronous edits, when the host provides one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<u32>,
 }
 
 /// An edit of the composer, for [`Host::edit_composer`]. It goes through the composer's own edit path, as typed
@@ -1903,6 +1906,8 @@ pub enum ComposerEdit {
     Set { text: String },
     /// Inserts `text` at the cursor, in place of a selection, as typing it does.
     Insert { text: String },
+    /// Inserts only if the same composer is still visible when the edit is applied.
+    InsertIf { text: String, id: u32 },
     /// Submits the composer as enter does, whether or not it has focus; nothing while it may not submit (a home form,
     /// another pane with the input), as TS's `submit` refuses a disabled prompt.
     Submit,

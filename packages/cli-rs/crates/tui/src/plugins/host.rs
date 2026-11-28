@@ -325,10 +325,19 @@ impl Host for Tui {
 
     fn edit_composer(&self, edit: abi::ComposerEdit) {
         let prompt = self.prompt.current.borrow().upgrade();
-        let Some(prompt) = prompt.filter(|prompt| prompt.shown()) else { return };
+        let prompt = prompt.filter(|prompt| prompt.shown());
+        if let abi::ComposerEdit::InsertIf { id, .. } = &edit
+            && prompt.as_ref().is_none_or(|prompt| prompt.textarea.id() != *id)
+        {
+            self.toasts.show(ToastOptions::new(Variant::Warning, "Original prompt is no longer available"));
+            return;
+        }
+        let Some(prompt) = prompt else { return };
         match edit {
             abi::ComposerEdit::Set { text } => prompt.set_text(&text),
-            abi::ComposerEdit::Insert { text } => drop(prompt.textarea.insert(&text)),
+            abi::ComposerEdit::Insert { text } | abi::ComposerEdit::InsertIf { text, .. } => {
+                drop(prompt.textarea.insert(&text))
+            }
             abi::ComposerEdit::Submit if prompt.submittable(self) => {
                 crate::prompt::submit::submit(&prompt, SessionInboxDelivery::Steer);
             }
@@ -949,7 +958,7 @@ impl abi::Read for Reader<'_> {
         let text = prompt.textarea.text();
         // The buffer converts the cursor's cells to a byte with its own widths: a tab takes the tab width.
         let cursor = opencode_ui::prompt_input::index_at(&prompt.textarea, prompt.textarea.cursor_offset());
-        Some(abi::Composer { text, cursor, focused: prompt.focused() })
+        Some(abi::Composer { text, cursor, focused: prompt.focused(), id: Some(prompt.textarea.id()) })
     }
 
     fn variants(&self) -> Vec<String> {
