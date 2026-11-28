@@ -17,6 +17,11 @@ hides it for a permission, a form or the drawer, where TS unmounts it) the read 
 insert goes in at the cursor, as `insertText` does; a set is the composer `ref`'s `set`; a submit is refused where
 TS's `submit` refuses a disabled prompt.
 
+For asynchronous edits, `Read::composer()` includes the visible composer's optional `id` and
+`ComposerEdit::InsertIf { id, text }` inserts only if that same composer is still visible when the host applies the
+edit. A stale target shows a warning instead. Existing `Insert`, `Set`, and `Submit` keep their behavior; hosts without
+identity support omit `id`.
+
 ## Reason
 
 A plugin cannot reach OpenTUI's renderables, so the edit is an effect on a named target. The
