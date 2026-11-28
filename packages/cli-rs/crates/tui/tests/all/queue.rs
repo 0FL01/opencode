@@ -91,11 +91,19 @@ impl Kit {
     }
 
     fn with(inbox: Vec<Value>, fail: bool) -> Self {
+        Self::with_order_plugin(inbox, fail, false)
+    }
+
+    fn with_order_plugin(inbox: Vec<Value>, fail: bool, order_plugin: bool) -> Self {
         // The inbox is its own read: a key that needs the queue does nothing before the dock shows it.
         let queued = inbox.iter().filter(|item| item["delivery"] == "queue").count();
         let fake = fake(turns(), inbox, fail);
         let seen = fake.log();
-        let deps = Deps { config: support::config(support::still()), ..support::deps(Arc::new(fake)) };
+        let mut deps = Deps { config: support::config(support::still()), ..support::deps(Arc::new(fake)) };
+        if order_plugin {
+            deps.builtins
+                .push(opencode_plugin::abi::Plugin { id: "local-message-actions-order", setup: |_| Ok(()) }.into());
+        }
         let kit = Self { harness: support::mount(100, 30, deps), seen };
         kit.wait_for("Fixed it.");
         kit.wait_for("Model M");
@@ -267,6 +275,36 @@ fn message_actions_revert_and_fork() {
     kit.app.press("enter");
     assert_eq!(kit.wait_writes(1), [r#"POST /api/session/ses_a/fork {"before":"msg_01"}"#]);
     kit.wait_for("Forked session");
+}
+
+#[test]
+fn message_actions_order_plugin_preserves_selection_and_can_be_disabled() {
+    let kit = Kit::with_order_plugin(vec![], false, true);
+    kit.click("Read the parser");
+    let screen = kit.wait_for("Search actions");
+    assert!(screen.find("Revert").unwrap() < screen.find("Jump to").unwrap(), "{screen}");
+    kit.app.press("down");
+    kit.app.press("enter");
+    kit.wait_gone("Search actions");
+    assert!(kit.writes().is_empty(), "{:?}", kit.writes());
+
+    kit.click("Read the parser");
+    kit.wait_for("Search actions");
+    kit.app.type_text("copy");
+    kit.wait_gone("Revert");
+    for _ in 0..4 {
+        kit.app.press("backspace");
+    }
+    let screen = kit.wait_for("Revert");
+    assert!(screen.find("Revert").unwrap() < screen.find("Jump to").unwrap(), "{screen}");
+    kit.app.press("enter");
+    assert_eq!(kit.wait_writes(1), [r#"POST /api/session/ses_a/revert/stage {"messageID":"msg_01"}"#]);
+
+    let host = opencode_tui::plugins::host::host(&kit.tui);
+    assert!(kit.tui.plugins.set_active(&host, "local-message-actions-order", false));
+    kit.click("Read the parser");
+    let screen = kit.wait_for("Search actions");
+    assert!(screen.find("Jump to").unwrap() < screen.find("Revert").unwrap(), "{screen}");
 }
 
 #[test]
