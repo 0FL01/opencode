@@ -20,9 +20,25 @@ pub fn show(tui: &Tui, session: SessionID, message: String) {
         SelectOption::new("Copy", "message.copy").description("message text to clipboard").on_select(action(copy)),
         SelectOption::new("Fork", "session.fork").description("create a new session").on_select(action(fork)),
     ];
+    // The local TS plugin cannot reach native host widgets. Honor its activation here instead.
+    let reorder = tui
+        .plugins
+        .entries()
+        .iter()
+        .any(|entry| entry.id == "local-message-actions-order" && entry.status == opencode_plugin::Status::Active);
     tui.dialogs.replace(
         move |cx| {
-            let mut props = SelectProps::new("Message Actions", options.clone());
+            let options = options.clone();
+            let mut props = SelectProps::dynamic(
+                "Message Actions",
+                Rc::new(move |filter| {
+                    let mut options = options.clone();
+                    if reorder && filter.is_empty() {
+                        options.swap(0, 1);
+                    }
+                    options
+                }),
+            );
             props.search_in_title = true;
             props.title_placeholder = Some("Search actions".to_owned());
             select::select(cx, props).0
