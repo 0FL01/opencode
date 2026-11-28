@@ -5,6 +5,24 @@ use opencode_ui::dialog::Dialogs;
 
 use crate::prelude::*;
 
+const REORDERED: &str = "host.message-actions.reordered";
+const ORIGINAL: &str = "host.message-actions.original";
+const PLUGIN: &str = "local-message-actions-order";
+
+fn ordered(entries: &[opencode_plugin::Entry]) -> bool {
+    entries.iter().any(|entry| entry.id == PLUGIN && entry.status == opencode_plugin::Status::Active)
+}
+
+/// Do not leave a stale default action on screen after the plugin changes state.
+pub(crate) fn plugins_changed(tui: &Tui, entries: &[opencode_plugin::Entry]) {
+    let key = tui.dialogs.key();
+    if (key.as_deref() == Some(REORDERED) && !ordered(entries))
+        || (key.as_deref() == Some(ORIGINAL) && ordered(entries))
+    {
+        tui.dialogs.clear();
+    }
+}
+
 pub fn show(tui: &Tui, session: SessionID, message: String) {
     let action = |run: fn(&Tui, &Dialogs, &SessionID, &str)| {
         let (weak, session, message) = (tui.weak(), session.clone(), message.clone());
@@ -21,11 +39,7 @@ pub fn show(tui: &Tui, session: SessionID, message: String) {
         SelectOption::new("Fork", "session.fork").description("create a new session").on_select(action(fork)),
     ];
     // The local TS plugin cannot reach native host widgets. Honor its activation here instead.
-    let reorder = tui
-        .plugins
-        .entries()
-        .iter()
-        .any(|entry| entry.id == "local-message-actions-order" && entry.status == opencode_plugin::Status::Active);
+    let reorder = ordered(&tui.plugins.entries());
     tui.dialogs.replace(
         move |cx| {
             let options = options.clone();
@@ -41,10 +55,13 @@ pub fn show(tui: &Tui, session: SessionID, message: String) {
             );
             props.search_in_title = true;
             props.title_placeholder = Some("Search actions".to_owned());
+            if reorder {
+                props.focus_target = Some("session.revert");
+            }
             select::select(cx, props).0
         },
         None,
-        DialogOptions::default(),
+        DialogOptions::default().key(if reorder { REORDERED } else { ORIGINAL }),
     );
 }
 
