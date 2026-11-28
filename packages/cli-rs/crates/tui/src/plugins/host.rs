@@ -1132,6 +1132,7 @@ pub fn tell_plugins(tui: &Tui) {
         if *tui.plugins.told.borrow() == entries {
             return;
         }
+        crate::dialogs::message::plugins_changed(&tui, &entries);
         // Identify the active manager, not a held build sharing its ID.
         let manager = opencode_plugin::Entry::plugin_key(super::manager::ID);
         let failed = |entries: &[opencode_plugin::Entry]| {

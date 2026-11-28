@@ -290,18 +290,21 @@ fn message_actions_order_plugin_preserves_selection_and_can_be_disabled() {
 
     kit.click("Read the parser");
     kit.wait_for("Search actions");
-    kit.app.type_text("copy");
-    kit.wait_gone("Revert");
-    for _ in 0..4 {
-        kit.app.press("backspace");
-    }
+    kit.app.type_text("r");
+    kit.wait_for("Fork");
+    kit.app.press("down");
+    kit.app.press("backspace");
     let screen = kit.wait_for("Revert");
     assert!(screen.find("Revert").unwrap() < screen.find("Jump to").unwrap(), "{screen}");
     kit.app.press("enter");
     assert_eq!(kit.wait_writes(1), [r#"POST /api/session/ses_a/revert/stage {"messageID":"msg_01"}"#]);
 
+    kit.click("Read the parser");
+    kit.wait_for("Search actions");
     let host = opencode_tui::plugins::host::host(&kit.tui);
     assert!(kit.tui.plugins.set_active(&host, "local-message-actions-order", false));
+    opencode_tui::plugins::host::tell_plugins(&kit.tui);
+    kit.wait_gone("Search actions");
     kit.click("Read the parser");
     let screen = kit.wait_for("Search actions");
     assert!(screen.find("Jump to").unwrap() < screen.find("Revert").unwrap(), "{screen}");
