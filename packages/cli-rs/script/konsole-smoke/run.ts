@@ -19,7 +19,9 @@ const run = (args: string[]) => {
 }
 const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'"
 
-const charts = [
+const flow = process.argv[3] === "flow"
+const gallery = flow ? await Bun.file(root+"/crates/plugin/examples/pipe/rich-ui/gallery.json").json() : []
+const charts = flow ? gallery.filter((p: {type: string}) => p.type === "flow") : [
   {type:"dashboard",title:"Radeon 780M Prefill",children:[
     {type:"bar",title:"Prefill speed",unit:"tok/s",highlight:"Wave 11",data:[
       ["Baseline",285.79],["Switches",334.04],["Direct FP16",354.26],
@@ -69,6 +71,6 @@ try {
       "--separate","--profile","Shine","-e","env","-u","LD_PRELOAD","script","-q","-c",cli,stage+"/trace"],
       {cwd:work,env,stdout:Bun.file(stage+"/stdout"),stderr:Bun.file(stage+"/stderr")})
     await proc.exited
-    console.log(run(["python3",import.meta.dir+"/verify.py",stage]))
+    console.log(run(["python3",import.meta.dir+"/verify.py",stage,...(flow?["flow"]:[])]))
   } finally { await server.stop() }
 } finally { await rm(stage,{recursive:true,force:true}) }

@@ -316,7 +316,8 @@ fn rich_ui_gallery_renders_all_types_in_pixels_and_cells() {
             app.resize(160, 120);
             let chart = json!({"type": "dashboard", "title": "Chart gallery", "children": children});
             fences.answer(&format!("```ocui\n{chart}\n```\n\nAfter.\n"));
-            let count = children.iter().filter(|p| !matches!(p["type"].as_str(), Some("heatmap" | "flame"))).count();
+            let count =
+                children.iter().filter(|p| !matches!(p["type"].as_str(), Some("heatmap" | "flame" | "flow"))).count();
             for width in [160, 40, 160] {
                 app.resize(width, 120);
                 fences.settled();
@@ -330,8 +331,14 @@ fn rich_ui_gallery_renders_all_types_in_pixels_and_cells() {
                 assert_eq!(fences.pipe.status(id), Some(opencode_plugin::Status::Active));
                 let expected = if graphics == "pixels" { count } else { 0 };
                 assert_eq!(opencode_plugin::surface::pictures(id), expected, "{graphics} width={width}");
-                if graphics == "cells" {
+                if graphics == "cells" && count > 0 {
                     assert!(screen.contains('▀'), "cell fallback missing:\n{screen}");
+                }
+                if children.iter().any(|p| p["type"] == "flow") {
+                    for marker in ["Start backup", "Retry", "▼", "◀", "5 → 3"] {
+                        assert!(screen.contains(marker), "flow missing {marker}, {graphics} width={width}:\n{screen}");
+                    }
+                    assert!(!screen.contains("\"nodes\":"), "flow fell back to JSON:\n{screen}");
                 }
             }
             fences.pipe.harness.tui.navigate(Route::Home);
