@@ -158,6 +158,29 @@ fn guarded_insert_only_edits_the_original_visible_composer() {
 }
 
 #[test]
+fn guarded_insert_stays_cleared_after_execution() {
+    let setup = session();
+    let id = setup.textarea().id();
+    let host = opencode_tui::plugins::host::host(&setup.tui);
+    let text = "\n\n<speech-to-text>\n~~~text\nhello voice\n~~~\n</speech-to-text>\n\n";
+    host.edit_composer(abi::ComposerEdit::InsertIf { id, text: text.to_owned() });
+    setup.wait("the guarded insert", || setup.textarea().text() == text);
+    setup.app.press("return");
+    let prompts = setup.wait_request("POST", "/api/session/ses_a/prompt", 1);
+    assert_eq!(prompts[0]["text"], text);
+    let event: opencode_api::generated::V2Event = serde_json::from_value(serde_json::json!({
+        "id": "evt_complete", "created": 10, "type": "session.execution.succeeded",
+        "durable": { "aggregateID": "ses_a", "seq": 42, "version": 1 },
+        "data": { "sessionID": "ses_a" }
+    }))
+    .unwrap();
+    setup.tui.data.apply(vec![event]);
+    setup.app.advance(std::time::Duration::from_secs(2));
+    assert_eq!(setup.textarea().text(), "");
+    assert_eq!(setup.requests("POST", "/prompt").len(), 1);
+}
+
+#[test]
 fn the_cursor_read_is_where_an_insert_goes() {
     let setup = session();
     for (text, lefts) in [("a\tb", 1), ("\tab\ncd", 4), ("e\u{301}x", 1), ("👨‍👩‍👧x", 1), ("日本語", 1)]
