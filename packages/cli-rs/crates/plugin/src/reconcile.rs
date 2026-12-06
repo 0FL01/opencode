@@ -2284,7 +2284,7 @@ impl Pass<'_, '_> {
                 (code.as_any(), Extra::Code(code, text))
             }
             Node::Image { content, fit, layout, .. } => {
-                let image = opentui::widget::ImageView::new(app).fit(image_fit(*fit)).image(decoded(env, content));
+                let image = opencode_ui::image::view(app).fit(image_fit(*fit)).image(decoded(env, content));
                 lay_out(&image, layout);
                 (image.as_any(), Extra::Image(image))
             }

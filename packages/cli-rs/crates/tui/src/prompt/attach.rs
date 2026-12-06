@@ -1,5 +1,4 @@
 use opentui::native::ImageFit;
-use opentui::widget::ImageView;
 
 pub use opencode_ui::prompt_input::attach::*;
 
@@ -77,8 +76,10 @@ impl Previews {
                 .shrink(1.0)
                 .align_items(Align::Center)
                 .justify(Justify::Center);
-            let image =
-                ImageView::new(app).fit(ImageFit::Cover).width(Length::Percent(100.0)).height(Length::Percent(100.0));
+            let image = opencode_ui::image::view(app)
+                .fit(ImageFit::Cover)
+                .width(Length::Percent(100.0))
+                .height(Length::Percent(100.0));
             match data_uri(uri).map(|bytes| image.load(&bytes)) {
                 Some(Ok(image)) => {
                     cell.add(&image);

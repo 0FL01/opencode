@@ -7,7 +7,6 @@ use opencode_api::generated::{
 use opencode_store::Data;
 use opencode_ui::prompt_input::attach::data_uri;
 use opentui::native::ImageFit;
-use opentui::widget::ImageView;
 
 use super::list::Context;
 
@@ -133,7 +132,8 @@ impl Images {
 
 fn place(app: &App, cell: &View, bytes: Option<&[u8]>, texts: &RefCell<Vec<Text>>) {
     cell.clear();
-    let image = ImageView::new(app).fit(ImageFit::Cover).width(Length::Percent(100.0)).height(Length::Percent(100.0));
+    let image =
+        opencode_ui::image::view(app).fit(ImageFit::Cover).width(Length::Percent(100.0)).height(Length::Percent(100.0));
     match bytes.map(|bytes| image.load(bytes)) {
         Some(Ok(image)) => {
             cell.add(&image);

@@ -4,7 +4,6 @@ use opencode_api::generated::{ExperimentalMediaGetInput, MediaHash};
 use opencode_ui::dialog::{DialogCx, FooterAction, FooterProps, layout};
 use opencode_ui::prompt_input::attach::data_uri;
 use opentui::native::ImageFit;
-use opentui::widget::ImageView;
 
 use crate::prelude::*;
 use crate::routes::session::messages::images::media_hash;
@@ -91,7 +90,8 @@ impl Viewer {
             Load::Pending => (None, false),
             Load::Failed => (None, true),
             Load::Ready(bytes) => {
-                let view = ImageView::new(app).fit(ImageFit::Contain).width(Length::Percent(100.0)).height(height);
+                let view =
+                    opencode_ui::image::view(app).fit(ImageFit::Contain).width(Length::Percent(100.0)).height(height);
                 match view.load(&bytes) {
                     Ok(view) => (Some(view), false),
                     Err(_) => (None, true),

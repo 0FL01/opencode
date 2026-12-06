@@ -1738,17 +1738,9 @@ impl crate::claim::Viewer for ClaimViewer {
 }
 
 fn claim_geometry(host: &dyn Host, width: u16) -> ClaimGeometry {
-    use opentui::native::{CapabilityFlags, ImageProtocol, Multiplexer};
     let app = host.app();
     let session = app.session();
-    let pixel_graphics = session.capabilities().ok().is_some_and(|caps| match caps.image_protocol {
-        ImageProtocol::Kitty | ImageProtocol::Sixel => true,
-        ImageProtocol::Blocks => false,
-        ImageProtocol::Auto => {
-            caps.multiplexer == Multiplexer::None
-                && (caps.flags.contains(CapabilityFlags::KITTY_GRAPHICS) || caps.flags.contains(CapabilityFlags::SIXEL))
-        }
-    });
+    let pixel_graphics = opencode_ui::image::supports_pixels(app);
     let cell_aspect_milli = (session.cell_aspect().clamp(1.0, 4.0) * 1000.0).round() as u16;
     ClaimGeometry { width, pixel_graphics, cell_aspect_milli }
 }

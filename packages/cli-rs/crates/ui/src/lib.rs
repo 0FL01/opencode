@@ -11,6 +11,7 @@ pub mod form;
 pub mod fuzzy;
 pub mod grammars;
 pub mod help;
+pub mod image;
 pub mod keymap;
 pub mod locale;
 pub mod markdown;

@@ -1,6 +1,5 @@
 use opencode_ui::prompt_input::attach::data_uri;
 use opentui::native::ImageFit;
-use opentui::widget::ImageView;
 
 use super::parts::Part;
 
@@ -65,8 +64,10 @@ impl Previews {
         self.root.visible(true).height(u32::from(height));
         for uri in uris.iter().take(VISIBLE) {
             let cell = View::new(app).width(u32::from(height * 2)).height(Length::percent(100.0)).shrink(1.0);
-            let image =
-                ImageView::new(app).fit(ImageFit::Contain).width(Length::percent(100.0)).height(Length::percent(100.0));
+            let image = opencode_ui::image::view(app)
+                .fit(ImageFit::Contain)
+                .width(Length::percent(100.0))
+                .height(Length::percent(100.0));
             match data_uri(uri).map(|bytes| image.load(&bytes)) {
                 Some(Ok(image)) => cell.add(&image),
                 _ => cell.add(&Text::new(app, "No preview").fg(muted)),
