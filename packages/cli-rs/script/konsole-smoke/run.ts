@@ -20,14 +20,14 @@ const run = (args: string[]) => {
 const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'"
 
 const charts = [
-  {v:2,type:"dashboard",title:"Radeon 780M Prefill",children:[
+  {type:"dashboard",title:"Radeon 780M Prefill",children:[
     {type:"bar",title:"Prefill speed",unit:"tok/s",highlight:"Wave 11",data:[
       ["Baseline",285.79],["Switches",334.04],["Direct FP16",354.26],
       ["UMA-native",386.80],["HC + QSA",413.34],["Wave 10",459.97],["Wave 11",490.51]
     ]},
     {type:"metric",title:"Throughput gain",unit:"tok/s",data:[["Wave 11",490.51,285.79]],better:"higher"},
     {type:"metric",title:"Processing time",unit:"s",data:[["32K",66.8,114.65]],better:"lower"}]},
-  {v:2,type:"dashboard",title:"Model behavior",children:[
+  {type:"dashboard",title:"Model behavior",children:[
     {type:"line",title:"GPT-like",domain:[0,100],x:"Turns",series:[
       {label:"Productivity",color:"red",data:[92,90,84,72,48,26,13,8,6]},
       {label:"Rigidity",color:"purple",data:[34,40,48,55,64,74,83,90,96]}]},
