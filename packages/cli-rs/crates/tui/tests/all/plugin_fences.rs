@@ -212,7 +212,7 @@ fn rich_ui_draws_and_reflows_real_terminal_frames() {
     let Some(config) = config() else { return };
     let fences = Fences::open_source(config, Some(json!({"graphics": "cells"})), false, "rich-ui", "local-rich-ui");
     let chart = json!({
-        "v": 2, "type": "dashboard", "title": "Optimization",
+        "type": "dashboard", "title": "Optimization",
         "children": [
             {"type": "line", "title": "Curve A", "domain": [0, 100],
                 "labels": ["START", "MID", "END"],
@@ -249,7 +249,7 @@ fn rich_ui_pixels_decode_and_release_across_resize_and_unmount() {
     let id = "local-rich-ui";
     let fences = Fences::open_source(config, Some(json!({"graphics": "pixels"})), false, "rich-ui", id);
     let chart = json!({
-        "v": 2, "type": "dashboard", "title": "Pixel dashboard",
+        "type": "dashboard", "title": "Pixel dashboard",
         "children": [
             {"type": "bar", "title": "Throughput", "unit": "tok/s",
                 "data": [["Base", 285.79], ["Wave 11", 490.51]], "highlight": "Wave 11"},
@@ -300,6 +300,46 @@ fn rich_ui_pixels_decode_and_release_across_resize_and_unmount() {
     decoded();
     assert_eq!(opencode_plugin::surface::pictures(id), 0);
     assert_eq!(opencode_plugin::limits::held(id), opencode_plugin::limits::Held::default());
+}
+
+#[test]
+fn rich_ui_gallery_renders_all_types_in_pixels_and_cells() {
+    let Some(config) = config() else { return };
+    let id = "local-rich-ui";
+    let gallery: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(Path::new(EXAMPLES).join("rich-ui/gallery.json")).unwrap())
+            .unwrap();
+    for graphics in ["pixels", "cells"] {
+        for children in gallery.chunks(4) {
+            let fences = Fences::open_source(config.clone(), Some(json!({"graphics": graphics})), false, "rich-ui", id);
+            let app = &fences.pipe.harness.app;
+            app.resize(160, 120);
+            let chart = json!({"type": "dashboard", "title": "Chart gallery", "children": children});
+            fences.answer(&format!("```ocui\n{chart}\n```\n\nAfter.\n"));
+            let count = children.iter().filter(|p| !matches!(p["type"].as_str(), Some("heatmap" | "flame"))).count();
+            for width in [160, 40, 160] {
+                app.resize(width, 120);
+                fences.settled();
+                assert!(app.wait_until(Duration::from_secs(10), || opencode_plugin::image::jobs(id) == 0));
+                let screen = fences.settled();
+                for child in children {
+                    let title = child["title"].as_str().unwrap();
+                    assert!(screen.contains(title), "{graphics} width={width}: missing {title}:\n{screen}");
+                }
+                assert!(screen.contains("After.") && !screen.contains("\"series\":"), "{screen}");
+                assert_eq!(fences.pipe.status(id), Some(opencode_plugin::Status::Active));
+                let expected = if graphics == "pixels" { count } else { 0 };
+                assert_eq!(opencode_plugin::surface::pictures(id), expected, "{graphics} width={width}");
+                if graphics == "cells" {
+                    assert!(screen.contains('▀'), "cell fallback missing:\n{screen}");
+                }
+            }
+            fences.pipe.harness.tui.navigate(Route::Home);
+            fences.settled();
+            assert!(app.wait_until(Duration::from_secs(10), || opencode_plugin::image::jobs(id) == 0));
+            assert_eq!(opencode_plugin::limits::held(id), opencode_plugin::limits::Held::default());
+        }
+    }
 }
 
 #[test]

@@ -1,0 +1,128 @@
+[
+  {
+    "type": "scatter",
+    "title": "Latency vs throughput",
+    "x": "Latency (ms)",
+    "y": "tok/s",
+    "series": [
+      {
+        "label": "A",
+        "data": [
+          [1, 80],
+          [2, 60],
+          [10, 40]
+        ]
+      },
+      {
+        "label": "B",
+        "data": [
+          [1.5, 90],
+          [3, 80],
+          [12, 35]
+        ]
+      }
+    ]
+  },
+  {
+    "type": "heatmap",
+    "title": "Kernel matrix",
+    "unit": "tok/s",
+    "x": ["batch 1", "batch 4", "batch 8"],
+    "y": ["8K", "32K"],
+    "data": [
+      [80, 110, null],
+      [40, 60, 95]
+    ]
+  },
+  { "type": "histogram", "title": "Latency distribution", "unit": "ms", "data": [1, 2, 2, 3, 4, 5, 7, 10], "bins": 4 },
+  {
+    "type": "boxplot",
+    "title": "Run variance",
+    "unit": "ms",
+    "series": [
+      { "label": "Build A", "data": [1, 2, 3, 4, 5, 30] },
+      { "label": "Build B", "data": [4, 4, 5, 6, 7, 8] }
+    ]
+  },
+  {
+    "type": "grouped-bar",
+    "title": "GPU comparison",
+    "unit": "tok/s",
+    "labels": ["8K", "32K"],
+    "series": [
+      { "label": "GPU A", "data": [300, 250] },
+      { "label": "GPU B", "data": [490, 410] }
+    ]
+  },
+  {
+    "type": "stacked-bar",
+    "title": "VRAM allocation",
+    "unit": "GB",
+    "labels": ["GPU 0", "GPU 1"],
+    "series": [
+      { "label": "Weights", "data": [7.6, 8] },
+      { "label": "KV cache", "data": [4, 2] },
+      { "label": "Free", "data": [4.4, 6] }
+    ]
+  },
+  {
+    "type": "pie",
+    "title": "Token mix",
+    "data": [
+      ["Input", 80],
+      ["Output", 20],
+      ["Other", 0]
+    ]
+  },
+  {
+    "type": "donut",
+    "title": "Runtime breakdown",
+    "unit": "ms",
+    "data": [
+      ["Prefill", 50],
+      ["Decode", 40],
+      ["Other", 10]
+    ]
+  },
+  {
+    "type": "area",
+    "title": "Context growth",
+    "unit": "tokens",
+    "labels": ["Start", "Middle", "End"],
+    "series": [
+      { "label": "Context", "data": [100, 500, 700] },
+      { "label": "Generated", "data": [0, 200, 400] }
+    ]
+  },
+  {
+    "type": "area",
+    "title": "Memory pressure",
+    "stacked": true,
+    "unit": "GB",
+    "series": [
+      { "label": "Weights", "data": [8, 8, 8] },
+      { "label": "KV", "data": [1, 3, 5] }
+    ]
+  },
+  {
+    "type": "trace",
+    "title": "Parallel tasks",
+    "unit": "ms",
+    "data": [
+      ["Agent A", 0, 200],
+      ["Agent B", 50, 120],
+      ["Commit", 200, 200]
+    ]
+  },
+  {
+    "type": "flame",
+    "title": "CPU profile",
+    "unit": "samples",
+    "data": [
+      [["root", "parse", "decode"], 40],
+      [["root", "parse"], 10],
+      [["root", "infer"], 40],
+      [["other"], 10]
+    ]
+  }
+]
