@@ -2293,7 +2293,7 @@ impl Pass<'_, '_> {
             }
             Node::Image { content, fit, layout, .. } => {
                 let image = ImageNode {
-                    view: opentui::widget::ImageView::new(app).fit(image_fit(*fit)),
+                    view: opencode_ui::image::view(app).fit(image_fit(*fit)),
                     shown: Cell::new(None),
                 };
                 image.set(ready((env.image)(content)));
