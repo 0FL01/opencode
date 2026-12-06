@@ -11,7 +11,14 @@ colors = {
 }
 trace = (root / "trace").read_bytes()
 assert not re.search(rb"\x1b_Ga=(?:t|p),", trace), "automatic Kitty placement on Konsole"
-assert re.search(rb"\x1bP[0-9;]*q", trace), "no Sixel output"
+flow = len(sys.argv) > 2 and sys.argv[2] == "flow"
+if flow:
+    assert not re.search(rb"\x1bP[0-9;]*q", trace), "flow must use native cells"
+    for marker in ["Start backup", "Retry", "▼", "◀", "5 → 3"]:
+        assert marker.encode() in trace, ("missing native flow marker", marker)
+    colors = {k: colors[k] for k in ["blue", "orange"]}
+else:
+    assert re.search(rb"\x1bP[0-9;]*q", trace), "no Sixel output"
 
 for i in [1, 2, 3]:
     image = Image.open(root / f"grab-{i}.png").convert("RGB")
@@ -33,5 +40,6 @@ for i in [1, 2, 3]:
     print(f"frame {i} {image.size}: {counts}")
     # A surviving legend alone has far fewer pixels and does not span a plot.
     for name in colors:
-        assert counts[name] > (1000 if name in ["blue", "green"] else 120), (i, name, counts)
+        threshold = 100 if flow else (1000 if name in ["blue", "green"] else 120)
+        assert counts[name] > threshold, (i, name, counts)
         assert bounds[name][1] - bounds[name][0] > 100, (i, name, "legend only")

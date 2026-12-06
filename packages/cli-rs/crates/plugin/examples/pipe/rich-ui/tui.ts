@@ -12,11 +12,13 @@ import {
   type Advanced,
   type Heatmap,
   type Flame,
+  type Flow,
 } from "./chart.ts"
 import { axisFor, plotLine, xLabels } from "./plot.ts"
 import { barPng, linePng, type Ink } from "./raster.ts"
 import { buildGraphic, num, short, percent } from "./advanced.ts"
 import { flameLayout } from "./statistics.ts"
+import { layoutFlow, type FlowSpan } from "./flow.ts"
 
 const MAX_WIDTH = 120
 const MIN_LINE = 42
@@ -500,13 +502,46 @@ export default Plugin.define({
           for (const detail of g.details) out.add(plain(detail, muted))
         }
 
+        function flow(panel: Flow, width: number, out: BoxRenderable) {
+          const layout = layoutFlow(panel, width)
+          const fill = rgba(mix(bg, fg.toInts(), 0.045))
+          const ink = (part: FlowSpan) =>
+            part.role === "return"
+              ? color("orange")
+              : part.role === "edge"
+                ? color("blue")
+                : part.role === "border"
+                  ? color(part.tone ?? "blue")
+                  : part.role === "muted"
+                    ? muted
+                    : fg
+          const convert = (part: FlowSpan): Span => [
+            part.text,
+            ink(part),
+            part.role === "node" && !layout.compact
+              ? part.tone
+                ? rgba(mix(bg, color(part.tone).toInts(), 0.1))
+                : fill
+              : undefined,
+          ]
+          for (const row of layout.rows) {
+            out.add(text(styled(row.map(convert)), fg, false, { width, height: 1, wrapMode: "none", selectable: true }))
+          }
+          if (layout.details.length) {
+            out.add(blank())
+            if (layout.compact) out.add(plain("Connections", muted, true))
+            for (const detail of layout.details) out.add(plain(detail.text, ink(detail)))
+          }
+        }
+
         function section(panel: Panel, width: number, sameTitle = false) {
           const out = column(width)
           if (!sameTitle) out.add(plain(panel.title, fg, true))
-          if (panel.unit && panel.type !== "metric") out.add(plain(panel.unit, muted))
+          if ("unit" in panel && panel.unit && panel.type !== "metric") out.add(plain(panel.unit, muted))
           if (panel.type === "bar") bar(panel, width, out)
           else if (panel.type === "line") line(panel, width, out)
           else if (panel.type === "metric") metric(panel, width, out)
+          else if (panel.type === "flow") flow(panel, width, out)
           else advanced(panel, width, out)
           if (panel.note) out.add(plain(panel.note, muted))
           return out

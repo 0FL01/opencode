@@ -5,7 +5,7 @@ import { boxStats, flameLayout, histogram, portions } from "./statistics.ts"
 import type { Ink } from "./raster.ts"
 import gallery from "./gallery.json"
 
-const examples = gallery.map((s) => parseChart(JSON.stringify(s)) as Advanced)
+const examples = gallery.filter((s) => s.type !== "flow").map((s) => parseChart(JSON.stringify(s)) as Advanced)
 const bg: Ink = [20, 20, 20, 255]
 const paint = { background: bg, grid: [40, 40, 40, 255] as Ink, axis: [80, 80, 80, 255] as Ink }
 const colors: Ink[] = [

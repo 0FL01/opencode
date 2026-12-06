@@ -16,8 +16,12 @@ export type Pie = Units & { type: "pie" | "donut"; data: Point[] }
 export type Trace = Units & { type: "trace"; data: [label: string, start: number, end: number][] }
 export type Flame = Units & { type: "flame"; data: [stack: string[], weight: number][] }
 export type Metric = Units & { type: "metric"; data: MetricPoint[]; better?: "higher" | "lower" }
+export type FlowNode = { id: string; label: string; color?: Tone }
+export type FlowEdge = { from: string; to: string; label?: string }
+export type Flow = Common & { type: "flow"; nodes: FlowNode[]; edges: FlowEdge[] }
+
 export type Advanced = Area | Bars | Scatter | Heatmap | Histogram | Boxplot | Pie | Trace | Flame
-export type Panel = Bar | Line | Metric | Advanced
+export type Panel = Bar | Line | Metric | Advanced | Flow
 export type Dashboard = Common & { type: "dashboard"; children: Panel[] }
 export type Chart = Panel | Dashboard
 
@@ -66,6 +70,36 @@ function series<T>(
 function panel(o: unknown): o is Panel {
   if (!record(o) || !isText(o.title, 120) || !optionalText(o.note, 240) || !optionalText(o.unit, 24)) return false
   switch (o.type) {
+    case "flow": {
+      if (!keys(o, [...common, "nodes", "edges"]) || !array(o.nodes, 1, 16) || !array(o.edges, 0, 32)) return false
+      if (
+        !o.nodes.every(
+          (n) =>
+            record(n) &&
+            keys(n, ["id", "label", "color"]) &&
+            isText(n.id, 32) &&
+            isText(n.label, 120) &&
+            (n.color === undefined || tones.includes(n.color as Tone)),
+        )
+      )
+        return false
+      const ids = new Set((o.nodes as FlowNode[]).map((n) => n.id))
+      if (ids.size !== o.nodes.length) return false
+      if (
+        !o.edges.every(
+          (e) =>
+            record(e) &&
+            keys(e, ["from", "to", "label"]) &&
+            typeof e.from === "string" &&
+            ids.has(e.from) &&
+            typeof e.to === "string" &&
+            ids.has(e.to) &&
+            optionalText(e.label, 96),
+        )
+      )
+        return false
+      return unique((o.edges as FlowEdge[]).map((e) => JSON.stringify([e.from, e.to, e.label ?? ""])))
+    }
     case "bar":
     case "pie":
     case "donut": {
