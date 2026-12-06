@@ -43,9 +43,9 @@ test("streaming and malformed fences fall back to code", () => {
 
 test("zero bars and relative delta", () => {
   expect(barSegments(0, 0, 26)).toEqual(["", " ".repeat(26)])
-  expect(barSegments(1, 4, 24)).toEqual(["█".repeat(6), " ".repeat(18)])
-  expect(barSegments(490.51, 490.51, 26)).toEqual(["█".repeat(26), ""])
-  expect(barSegments(1, 100, 26)[0]).toBe("▎")
+  expect(barSegments(1, 4, 24)).toEqual(["▄".repeat(6), " ".repeat(18)])
+  expect(barSegments(490.51, 490.51, 26)).toEqual(["▄".repeat(26), ""])
+  expect(barSegments(1, 100, 26)[0]).toBe("⡀")
   expect(delta(490.51, 285.79).percent).toBeCloseTo(71.633, 3)
   expect(delta(10, 0)).toEqual({ difference: 10, percent: undefined })
   expect(delta(-1, -2).percent).toBeUndefined()

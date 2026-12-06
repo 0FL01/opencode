@@ -602,6 +602,8 @@ function node(at: VNode, reading: Reading): Json {
       })
     case "markdown":
       return compact({ type: "markdown", source: { text: String(props.content ?? "") } })
+    case "claim-image":
+      return compact({ type: "image", content: { content: props.handle }, fit: "fill", layout })
     case "fence":
       for (const name of Object.keys(props).filter((name) => name !== "bg" && !LAYOUT.has(name)))
         reading.dropped.add(`a code block's default render ${name}`)

@@ -214,9 +214,16 @@ interface Surface {
   unmount?: (mount: Json, handover?: boolean, focused?: string) => void
 }
 
+interface ClaimFrame {
+  pixelGraphics: boolean
+  cellAspect: number
+  content(bytes: Uint8Array): number
+}
+
 interface Claim {
   target: Json
-  view: (part: Json, width: number) => Json
+  palette: boolean
+  view: (part: Json, width: number, frame: ClaimFrame) => Json
 }
 
 interface ClaimMount {
@@ -225,6 +232,8 @@ interface ClaimMount {
   // Keep the current part until its tree is adopted.
   part: Json
   width: number
+  pixelGraphics: boolean
+  cellAspect: number
   rev: number
   inflight: boolean
   dirty: boolean
@@ -505,10 +514,25 @@ function viewClaim(plugin: Plugin, mount: ClaimMount) {
   let node: Json = null
   let error: string | undefined
   let text = "null"
+  const content: Array<[number, Json]> = []
+  let bytes = 0
   plugin.claiming = true
   try {
-    node = claim.view(mount.part, mount.width) ?? null
-    text = JSON.stringify(node)
+    node = claim.view(mount.part, mount.width, {
+      pixelGraphics: mount.pixelGraphics,
+      cellAspect: mount.cellAspect,
+      content(value) {
+        if (!(value instanceof Uint8Array) || value.length === 0 || value.length > 512 * 1024 ||
+            content.length >= 8 || bytes + value.length > 2 * 1024 * 1024)
+          throw new Error("claim image content exceeds its bound")
+        bytes += value.length
+        const handle = content.length + 1
+        content.push([handle, { base64: Buffer.from(value).toString("base64") }])
+        return handle
+      },
+    }) ?? null
+    if (node === null) content.length = 0
+    text = JSON.stringify([node, content])
   } catch (caught) {
     error = thrown(caught)
   } finally {
@@ -527,7 +551,7 @@ function viewClaim(plugin: Plugin, mount: ClaimMount) {
     epoch: 0,
     whole: true,
     node: error === undefined ? node : null,
-    ...(error === undefined ? {} : { error }),
+    ...(error === undefined ? { content } : { error }),
   })
   tooLarge(plugin, over)
 }
@@ -607,8 +631,8 @@ function context(plugin: Plugin) {
       changed(plugin)
       return plugin.surfaces.length - 1
     },
-    claim(target: Json, view: Claim["view"]) {
-      const claim: Claim = { target, view }
+    claim(target: Json, view: Claim["view"], options?: { palette?: boolean }) {
+      const claim: Claim = { target, view, palette: !!options?.palette }
       plugin.claims.push(claim)
       changed(plugin)
       return () => {
@@ -784,7 +808,7 @@ function manifestOf(plugin: Plugin) {
       ...(surface.layers.length ? { layers: surface.layers } : {}),
       ...(surface.mounts ? { mounts: true } : {}),
     })),
-    ...(plugin.claims.length ? { claims: plugin.claims.map((claim) => ({ target: claim.target })) } : {}),
+    ...(plugin.claims.length ? { claims: plugin.claims.map((claim) => ({ target: claim.target, ...(claim.palette ? { palette: true } : {}) })) } : {}),
   }
 }
 
@@ -1147,9 +1171,14 @@ async function handle(message: Json) {
     case "claim": {
       if (!plugin || !plugin.active) return send({ type: "done", seq: message.seq })
       const key = mountKey(message.mount)
-      const mount = plugin.claimMounts.get(key) ?? { id: message.mount, claim: message.claim, part: message.part, width: message.width, rev: 0, inflight: false, dirty: false }
+      const mount = plugin.claimMounts.get(key) ?? {
+        id: message.mount, claim: message.claim, part: message.part, width: message.width,
+        pixelGraphics: false, cellAspect: 2, rev: 0, inflight: false, dirty: false,
+      }
       mount.part = message.part
       mount.width = message.width
+      mount.pixelGraphics = !!message.pixel_graphics
+      mount.cellAspect = message.cell_aspect_milli / 1000 || 2
       plugin.claimMounts.set(key, mount)
       viewClaim(plugin, mount)
       return send({ type: "done", seq: message.seq })

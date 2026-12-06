@@ -79,13 +79,12 @@ export function parseFence(raw: string, text: string): Chart | undefined {
   return raw.trimEnd().endsWith("\n```") ? parseChart(text) : undefined
 }
 
-// A positive value that is smaller than one eighth of a cell still has
-// a visible minimum mark; exact numbers accompany every bar.
+// A half-height bar leaves a gutter between adjacent terminal rows. The
+// terminal fallback quantizes to half columns, with a mark for any nonzero value.
 export function barSegments(value: number, max: number, width: number): [string, string] {
-  const capacity = width * 8
+  const capacity = width * 2
   const n = value > 0 && max > 0 ? Math.min(capacity, Math.max(1, Math.round(value / max * capacity))) : 0
-  const remainder = n % 8
-  const filled = "█".repeat(Math.floor(n / 8)) + (remainder ? "▏▎▍▌▋▊▉"[remainder - 1] : "")
+  const filled = "▄".repeat(Math.floor(n / 2)) + (n % 2 ? "⡀" : "")
   return [filled, " ".repeat(width - filled.length)]
 }
 
