@@ -1497,8 +1497,8 @@ pub(crate) struct ClaimViewer {
 struct ClaimMount {
     /// A part of it was sent: the JS host has the mount, whose end it is told.
     started: bool,
-    /// A digest of the part the JS host was sent last ([`digest`]), with no copy of it: a fence's may be 256 KiB.
-    sent: Option<u64>,
+    /// The last sent part digest and its available width. A fence's text may be 256 KiB; do not retain a copy.
+    sent: Option<(u64, u16)>,
     pending: Option<Box<Revision>>,
     /// The revision offered to the claim, until it is adopted or refused.
     offered: Option<u64>,
@@ -1592,7 +1592,7 @@ impl ClaimViewer {
     /// Sends `part` of `mount` to the JS host, unless what the host sent waits in its overflow: then it is sent as
     /// it is drawn after the overflow drained, oldest first, so a transcript that mounts many fences at once
     /// neither floods the queue nor loses one. Meanwhile the host's row or the last tree shows.
-    fn tell(&self, guest: &Rc<Guest>, id: &v2::MountId, part: &opencode_plugin_abi::claim::Part) {
+    fn tell(&self, guest: &Rc<Guest>, id: &v2::MountId, part: &opencode_plugin_abi::claim::Part, width: u16) {
         let Some(scripts) = guest.scripts.upgrade() else { return };
         if scripts.backed_up() {
             count(|crossed| crossed.deferred_parts += 1);
@@ -1600,7 +1600,7 @@ impl ClaimViewer {
         }
         let seq = scripts.next();
         if let Some(mount) = self.mounts.borrow_mut().get_mut(id) {
-            (mount.started, mount.sent) = (true, Some(digest(part)));
+            (mount.started, mount.sent) = (true, Some((digest(part), width)));
         }
         guest.caused();
         let message = Down::Claim {
@@ -1609,6 +1609,7 @@ impl ClaimViewer {
             activation: guest.js.get(),
             claim: self.index,
             mount: id.clone(),
+            width,
             part: part.clone(),
         };
         // The queue may refuse it here, which marks the part unsent ([`Guest::claim_refused`]): no borrow is held.
@@ -1644,7 +1645,7 @@ impl crate::claim::Viewer for ClaimViewer {
         let (taken, unsent) = {
             let mut mounts = self.mounts.borrow_mut();
             let mount = mounts.entry(id.clone()).or_default();
-            (mount.pending.take(), mount.sent != Some(digest(part)))
+            (mount.pending.take(), mount.sent != Some((digest(part), viewing.input.width)))
         };
         // The renderer threw, or gave what the host cannot read: the part falls back for its mount, which ends on the
         // JS host ([`ClaimViewer::fell`]); the plugin goes on. No newer part goes to it first.
@@ -1665,7 +1666,7 @@ impl crate::claim::Viewer for ClaimViewer {
         };
         // The newest part goes now, also beside a tree that was drawn for an older one: the JS host draws it next.
         if unsent {
-            self.tell(&guest, id, part);
+            self.tell(&guest, id, part, viewing.input.width);
         }
         let Some((rev, node)) = tree else { return Viewed::Pending };
         if let Some(mount) = self.mounts.borrow_mut().get_mut(id) {

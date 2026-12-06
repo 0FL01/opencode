@@ -71,7 +71,7 @@ function host(answer: (key: string) => Json = () => [], limit = 128) {
       fake.taken.push({ listener, on })
     },
     claims: [] as Json[],
-    claim(target: Json, view: (part: Json) => Json) {
+    claim(target: Json, view: (part: Json, width: number) => Json) {
       const claim = { target, view, ended: false }
       fake.claims.push(claim)
       return () => {
@@ -1881,6 +1881,18 @@ test("a code block's renderer draws its box around the host's code view", async 
   })
   await turn()
   expect(fake.warnings()).toEqual([])
+})
+
+test("a fence renderer receives its available width", () => {
+  const fake = host()
+  const ctx = plugin("t.width", fake)
+  const core = modules["@opentui/core"] as Json
+  ctx.markdown.registerCodeBlockRenderer("width", (_token: Json, cx: Json) =>
+    new core.TextRenderable(ctx.renderer, { content: String(cx.width) }),
+  )
+  const render = fake.claims[0].view
+  expect(text(render(fence("width", "same"), 72))).toBe("72")
+  expect(text(render(fence("width", "same"), 35))).toBe("35")
 })
 
 test("a code block's language is its filetype, registered once", () => {

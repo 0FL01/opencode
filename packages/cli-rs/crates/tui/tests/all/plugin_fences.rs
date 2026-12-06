@@ -28,10 +28,14 @@ impl Fences {
     }
 
     fn open_with(config: Config, options: Option<Value>, other: bool) -> Self {
+        Self::open_source(config, options, other, "fences", ID)
+    }
+
+    fn open_source(config: Config, options: Option<Value>, other: bool, source: &str, id: &str) -> Self {
         let root = opencode_util::temp::tempdir().unwrap();
         let config_dir = root.path().join("config");
-        let dir = config_dir.join("plugins").join("fences");
-        copy(&Path::new(EXAMPLES).join("fences"), &dir);
+        let dir = config_dir.join("plugins").join(source);
+        copy(&Path::new(EXAMPLES).join(source), &dir);
         if other {
             let second = config_dir.join("plugins").join("other");
             copy(&Path::new(EXAMPLES).join("fences"), &second);
@@ -70,7 +74,7 @@ impl Fences {
         let external = External { config_dir, cwd: root.path().to_path_buf() };
         external_with(&harness.tui, external, Some(config));
         let pipe = Pipe { harness, root };
-        pipe.active(ID);
+        pipe.active(id);
         if other {
             pipe.active("example.other");
         }
@@ -179,6 +183,64 @@ fn a_js_fence_claim_draws_its_box_after_the_frame() {
     assert!(screen.contains("let b = 2;") && screen.contains("After.") && !screen.contains("```"), "{screen}");
     assert_eq!(drawn(), 1, "{:?}", mounted());
     assert_eq!(fences.status(), Some(opencode_plugin::Status::Active));
+}
+
+#[test]
+fn a_js_fence_claim_is_viewed_again_when_its_width_changes() {
+    let Some(config) = config() else { return };
+    let fences = Fences::open(config, None);
+    fences.answer("```width\nunchanged\n```\n\nAfter.\n");
+    let width = |screen: &str| {
+        screen
+            .split("claim-width=")
+            .nth(1)
+            .and_then(|tail| tail.split_whitespace().next())
+            .and_then(|value| value.parse::<u16>().ok())
+            .unwrap_or_else(|| panic!("no claim width:\n{screen}"))
+    };
+    let wide = width(&fences.settled());
+    fences.pipe.harness.app.resize(64, 60);
+    let narrow = width(&fences.settled());
+    assert!(narrow > 0 && narrow < wide, "{wide} -> {narrow}");
+    fences.pipe.harness.app.resize(100, 60);
+    assert_eq!(width(&fences.settled()), wide);
+    assert_eq!(fences.status(), Some(opencode_plugin::Status::Active));
+}
+
+#[test]
+fn rich_ui_draws_and_reflows_real_terminal_frames() {
+    let Some(config) = config() else { return };
+    let fences = Fences::open_source(config, None, false, "rich-ui", "local-rich-ui");
+    let chart = json!({
+        "v": 2, "type": "dashboard", "title": "Optimization",
+        "children": [
+            {"type": "line", "title": "Curve A", "domain": [0, 100],
+                "labels": ["START", "MID", "END"],
+                "series": [{"label": "Productivity", "data": [92, 48, 6], "color": "red"},
+                           {"label": "Rigidity", "data": [34, 64, 96], "color": "purple"}]},
+            {"type": "line", "title": "Curve B", "domain": [0, 100],
+                "series": [{"label": "Adherence", "data": [92, 58, 10], "color": "orange"},
+                           {"label": "Progress", "data": [28, 83, 73], "color": "green"}]},
+            {"type": "metric", "title": "Throughput", "unit": "tok/s",
+                "data": [["Prefill", 490.51, 285.79]], "better": "higher"},
+            {"type": "metric", "title": "Time", "unit": "s",
+                "data": [["Latency", 66.8, 114.65]], "better": "lower"}
+        ]
+    });
+    fences.answer(&format!("```ocui\n{chart}\n```\n\nAfter.\n"));
+    for width in [160, 120, 80, 40, 160] {
+        fences.pipe.harness.app.resize(width, 120);
+        let screen = fences.settled();
+        for marker in
+            ["Curve A", "Curve B", "Productivity", "Rigidity", "Adherence", "Progress", "490.51", "66.8", "After."]
+        {
+            assert!(screen.contains(marker), "width={width}: missing {marker}:\n{screen}");
+        }
+        assert!(screen.chars().any(|c| ('\u{2801}'..='\u{28ff}').contains(&c)), "width={width}: no plot:\n{screen}");
+        assert!(screen.contains("END"), "width={width}: missing last axis label:\n{screen}");
+        assert!(!screen.contains("\"series\":"), "width={width}: fell back to JSON:\n{screen}");
+        assert_eq!(fences.pipe.status("local-rich-ui"), Some(opencode_plugin::Status::Active));
+    }
 }
 
 #[test]

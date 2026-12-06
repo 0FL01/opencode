@@ -216,7 +216,7 @@ interface Surface {
 
 interface Claim {
   target: Json
-  view: (part: Json) => Json
+  view: (part: Json, width: number) => Json
 }
 
 interface ClaimMount {
@@ -224,6 +224,7 @@ interface ClaimMount {
   claim: number
   // Keep the current part until its tree is adopted.
   part: Json
+  width: number
   rev: number
   inflight: boolean
   dirty: boolean
@@ -506,7 +507,7 @@ function viewClaim(plugin: Plugin, mount: ClaimMount) {
   let text = "null"
   plugin.claiming = true
   try {
-    node = claim.view(mount.part) ?? null
+    node = claim.view(mount.part, mount.width) ?? null
     text = JSON.stringify(node)
   } catch (caught) {
     error = thrown(caught)
@@ -1146,8 +1147,9 @@ async function handle(message: Json) {
     case "claim": {
       if (!plugin || !plugin.active) return send({ type: "done", seq: message.seq })
       const key = mountKey(message.mount)
-      const mount = plugin.claimMounts.get(key) ?? { id: message.mount, claim: message.claim, part: message.part, rev: 0, inflight: false, dirty: false }
+      const mount = plugin.claimMounts.get(key) ?? { id: message.mount, claim: message.claim, part: message.part, width: message.width, rev: 0, inflight: false, dirty: false }
       mount.part = message.part
+      mount.width = message.width
       plugin.claimMounts.set(key, mount)
       viewClaim(plugin, mount)
       return send({ type: "done", seq: message.seq })
