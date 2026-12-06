@@ -210,7 +210,7 @@ fn a_js_fence_claim_is_viewed_again_when_its_width_changes() {
 #[test]
 fn rich_ui_draws_and_reflows_real_terminal_frames() {
     let Some(config) = config() else { return };
-    let fences = Fences::open_source(config, None, false, "rich-ui", "local-rich-ui");
+    let fences = Fences::open_source(config, Some(json!({"graphics": "cells"})), false, "rich-ui", "local-rich-ui");
     let chart = json!({
         "v": 2, "type": "dashboard", "title": "Optimization",
         "children": [
@@ -241,6 +241,65 @@ fn rich_ui_draws_and_reflows_real_terminal_frames() {
         assert!(!screen.contains("\"series\":"), "width={width}: fell back to JSON:\n{screen}");
         assert_eq!(fences.pipe.status("local-rich-ui"), Some(opencode_plugin::Status::Active));
     }
+}
+
+#[test]
+fn rich_ui_pixels_decode_and_release_across_resize_and_unmount() {
+    let Some(config) = config() else { return };
+    let id = "local-rich-ui";
+    let fences = Fences::open_source(config, Some(json!({"graphics": "pixels"})), false, "rich-ui", id);
+    let chart = json!({
+        "v": 2, "type": "dashboard", "title": "Pixel dashboard",
+        "children": [
+            {"type": "bar", "title": "Throughput", "unit": "tok/s",
+                "data": [["Base", 285.79], ["Wave 11", 490.51]], "highlight": "Wave 11"},
+            {"type": "line", "title": "Comparison", "domain": [0, 100],
+                "labels": ["START", "MID", "END"],
+                "series": [{"label": "Productivity", "data": [92, 48, 6], "color": "red"},
+                           {"label": "Rigidity", "data": [34, 64, 96], "color": "purple"}]}
+        ]
+    });
+    let app = &fences.pipe.harness.app;
+    let decoded = || {
+        assert!(app.wait_until(Duration::from_secs(10), || opencode_plugin::image::jobs(id) == 0));
+        fences.settled()
+    };
+    fences.answer(&format!("```ocui\n{chart}\n```\n\nAfter.\n"));
+    let mut previous = None;
+    for width in [160, 120, 80, 40, 160] {
+        app.resize(width, 120);
+        fences.settled();
+        let screen = decoded();
+        for marker in ["Pixel dashboard", "Wave 11", "490.51", "Productivity", "Rigidity", "END", "After."] {
+            assert!(screen.contains(marker), "width={width}: missing {marker}:\n{screen}");
+        }
+        let held = opencode_plugin::limits::held(id);
+        let count = opencode_plugin::surface::pictures(id);
+        assert!(count >= 1 && count <= 2, "width={width}: {count} pictures");
+        assert!(held.content > 0 && held.content < 512 * 1024, "{held:?}");
+        assert!(held.images > 0 && held.images < 8 * 1024 * 1024, "{held:?}");
+        if width == 160 {
+            if let Some(first) = previous {
+                assert_eq!(held, first, "returning to the same width must not leak content");
+            } else {
+                previous = Some(held);
+            }
+        }
+        assert_eq!(fences.pipe.status(id), Some(opencode_plugin::Status::Active));
+    }
+    // A custom palette change must regenerate the pixel chart, not merely recolor text nodes.
+    let before = opencode_plugin::reconcile::work();
+    fences.pipe.harness.tui.theme.borrow_mut().set("tokyonight");
+    fences.pipe.harness.tui.theme_changed();
+    fences.settled();
+    decoded();
+    let after = opencode_plugin::reconcile::work();
+    assert!(after.parses > before.parses, "palette did not rerasterize");
+    fences.pipe.harness.tui.navigate(Route::Home);
+    fences.settled();
+    decoded();
+    assert_eq!(opencode_plugin::surface::pictures(id), 0);
+    assert_eq!(opencode_plugin::limits::held(id), opencode_plugin::limits::Held::default());
 }
 
 #[test]

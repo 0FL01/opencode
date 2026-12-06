@@ -286,3 +286,12 @@ the JS host, the second tier: what it cannot read in the frame, or that the cont
 than imitates.
 
 - **Fence renderer width.** The native compatibility context exposes a `width` (terminal cells) in the second argument of `markdown.registerCodeBlockRenderer`. The pipe sends the claim's available width and reoffers an unchanged part when that width changes. This is a native extension; plugins may use the host's normal layout on clients without it.
+
+- **Fence graphics.** The same native renderer context exposes the detected
+  image capability as pixelGraphics, the terminal cell height/width ratio as
+  cellAspect, and image(bytes, { width, height }) for a native image node.
+  Image bytes belong to one whole claim revision and are bounded on the JS
+  host, remapped to host-local handles, and released when the next revision
+  replaces them. Native decoding and memory limits also apply. A renderer
+  that supplies { palette: true } as the third registration argument is
+  rerun on theme changes, including when its content and width are unchanged.

@@ -12,6 +12,16 @@ pub const VERSION: u32 = 1;
 /// Handshake marker distinguishing protocol traffic from stray process output.
 pub const MAGIC: &str = "opencode-js-host";
 
+/// Geometry and graphics support supplied to a claimed part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClaimGeometry {
+    pub width: u16,
+    /// Whether the terminal supports real image graphics rather than Unicode blocks.
+    pub pixel_graphics: bool,
+    /// Cell height divided by cell width, in thousandths.
+    pub cell_aspect_milli: u16,
+}
+
 /// From the host to the JS host. Each message with a `seq` is acknowledged on receipt ([`Up::Ack`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -128,8 +138,8 @@ pub enum Down {
         activation: u64,
         claim: usize,
         mount: v2::MountId,
-        /// The available part width in terminal cells, not the terminal width.
-        width: u16,
+        #[serde(flatten)]
+        geometry: ClaimGeometry,
         part: opencode_plugin_abi::claim::Part,
     },
     /// The host adopted revision `rev` of `mount`: the next one builds on it.

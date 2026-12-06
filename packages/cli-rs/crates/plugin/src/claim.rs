@@ -497,6 +497,18 @@ impl Core {
             self.claim.viewer.fell(&*host, &self.id);
         }
         self.wipe();
+        // A permanently fallen mount cannot reuse any content. A declined
+        // revision, in contrast, keeps its handles for linked plugins.
+        self.images.release_all();
+        let content = {
+            let mut state = self.state.borrow_mut();
+            state.dropped.clear();
+            state.measures = Default::default();
+            std::mem::take(&mut state.content)
+        };
+        for bytes in content.into_values() {
+            self.release_content(&bytes);
+        }
         self.shows.set(false);
         false
     }

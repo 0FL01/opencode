@@ -71,8 +71,8 @@ function host(answer: (key: string) => Json = () => [], limit = 128) {
       fake.taken.push({ listener, on })
     },
     claims: [] as Json[],
-    claim(target: Json, view: (part: Json, width: number) => Json) {
-      const claim = { target, view, ended: false }
+    claim(target: Json, view: (part: Json, width: number, frame?: Json) => Json, options?: { palette?: boolean }) {
+      const claim = { target, view, ended: false, palette: !!options?.palette }
       fake.claims.push(claim)
       return () => {
         claim.ended = true
@@ -1893,6 +1893,28 @@ test("a fence renderer receives its available width", () => {
   const render = fake.claims[0].view
   expect(text(render(fence("width", "same"), 72))).toBe("72")
   expect(text(render(fence("width", "same"), 35))).toBe("35")
+})
+
+test("claim images are serialized as revision-local content and report geometry", () => {
+  const fake = host()
+  const ctx = plugin("t.claim-image", fake)
+  const data = new Uint8Array([137, 80, 78, 71])
+  const content: Uint8Array[] = []
+  ctx.markdown.registerCodeBlockRenderer("pixel", (_token: Json, cx: Json) => {
+    expect(cx.pixelGraphics).toBe(true)
+    expect(cx.cellAspect).toBe(2.2)
+    return cx.image(data, { width: cx.width, height: 8 })
+  }, { palette: true })
+  expect(fake.claims[0].palette).toBe(true)
+  const frame = { pixelGraphics: true, cellAspect: 2.2, content: (bytes: Uint8Array) => {
+    content.push(bytes)
+    return 17
+  } }
+  expect(fake.claims[0].view(fence("pixel", "same"), 36, frame)).toEqual({
+    type: "image", content: { content: 17 }, fit: "fill",
+    layout: { width: { cells: 36 }, height: { cells: 8 }, shrink: false },
+  })
+  expect(content).toEqual([data])
 })
 
 test("a code block's language is its filetype, registered once", () => {

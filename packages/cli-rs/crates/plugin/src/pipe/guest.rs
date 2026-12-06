@@ -13,7 +13,7 @@ use opencode_plugin_abi::{HostRequest, InputTo, Manifest, Request, Scope, Span};
 use opencode_ui::keymap::TuiCommand;
 use opentui::keymap::Disposer;
 
-use super::proto::{Down, Listener, Revision};
+use super::proto::{ClaimGeometry, Down, Listener, Revision};
 use super::{Call, Scripts, Waiting, count};
 use crate::activation::{Activation, Wake};
 use crate::interact::{Deliver, Owner};
@@ -1497,8 +1497,10 @@ pub(crate) struct ClaimViewer {
 struct ClaimMount {
     /// A part of it was sent: the JS host has the mount, whose end it is told.
     started: bool,
-    /// The last sent part digest and its available width. A fence's text may be 256 KiB; do not retain a copy.
-    sent: Option<(u64, u16)>,
+    /// The last sent part digest, geometry and palette digest, not a copy of the part.
+    sent: Option<(u64, ClaimGeometry, u64)>,
+    /// Claims return whole trees: content belongs to the last revision, never to a future one.
+    content: Vec<ContentRef>,
     pending: Option<Box<Revision>>,
     /// The revision offered to the claim, until it is adopted or refused.
     offered: Option<u64>,
@@ -1585,14 +1587,21 @@ impl ClaimViewer {
     /// The JS host started again: each part is sent again as it is drawn next.
     fn restart(&self) {
         for mount in self.mounts.borrow_mut().values_mut() {
-            *mount = ClaimMount::default();
+            let content = std::mem::take(&mut mount.content);
+            *mount = ClaimMount { content, ..ClaimMount::default() };
         }
     }
 
     /// Sends `part` of `mount` to the JS host, unless what the host sent waits in its overflow: then it is sent as
     /// it is drawn after the overflow drained, oldest first, so a transcript that mounts many fences at once
     /// neither floods the queue nor loses one. Meanwhile the host's row or the last tree shows.
-    fn tell(&self, guest: &Rc<Guest>, id: &v2::MountId, part: &opencode_plugin_abi::claim::Part, width: u16) {
+    fn tell(
+        &self,
+        guest: &Rc<Guest>,
+        id: &v2::MountId,
+        part: &opencode_plugin_abi::claim::Part,
+        stamp: (u64, ClaimGeometry, u64),
+    ) {
         let Some(scripts) = guest.scripts.upgrade() else { return };
         if scripts.backed_up() {
             count(|crossed| crossed.deferred_parts += 1);
@@ -1600,16 +1609,17 @@ impl ClaimViewer {
         }
         let seq = scripts.next();
         if let Some(mount) = self.mounts.borrow_mut().get_mut(id) {
-            (mount.started, mount.sent) = (true, Some((digest(part), width)));
+            (mount.started, mount.sent) = (true, Some(stamp));
         }
         guest.caused();
+        scripts.theme();
         let message = Down::Claim {
             seq,
             id: guest.id().to_owned(),
             activation: guest.js.get(),
             claim: self.index,
             mount: id.clone(),
-            width,
+            geometry: stamp.1,
             part: part.clone(),
         };
         // The queue may refuse it here, which marks the part unsent ([`Guest::claim_refused`]): no borrow is held.
@@ -1620,7 +1630,7 @@ impl ClaimViewer {
 impl crate::claim::Viewer for ClaimViewer {
     fn view(
         &self,
-        _: &dyn Host,
+        host: &dyn Host,
         viewing: Viewing<'_>,
         part: &opencode_plugin_abi::claim::Part,
     ) -> crate::claim::Viewed {
@@ -1635,6 +1645,11 @@ impl crate::claim::Viewer for ClaimViewer {
             }
             // One that grew past it while a tree was in flight ends its mount on the JS host, which drops that tree
             // and holds nothing in flight for it.
+            if let Some(mount) = self.mounts.borrow_mut().get_mut(id) {
+                for handle in mount.content.drain(..) {
+                    (viewing.release)(handle);
+                }
+            }
             self.end(id);
             return Viewed::Returned(None, Some(0));
         }
@@ -1642,31 +1657,61 @@ impl crate::claim::Viewer for ClaimViewer {
         if self.mounts.borrow().get(id).is_some_and(|mount| mount.offered.is_some()) {
             self.settle(id, !viewing.input.full);
         }
+        let stamp = (digest(part), claim_geometry(host, viewing.input.width), digest(&viewing.input.palette));
         let (taken, unsent) = {
             let mut mounts = self.mounts.borrow_mut();
             let mount = mounts.entry(id.clone()).or_default();
-            (mount.pending.take(), mount.sent != Some((digest(part), viewing.input.width)))
+            (mount.pending.take(), mount.sent != Some(stamp))
         };
         // The renderer threw, or gave what the host cannot read: the part falls back for its mount, which ends on the
         // JS host ([`ClaimViewer::fell`]); the plugin goes on. No newer part goes to it first.
-        let tree = match taken.map(|tree| (tree.rev, tree.error, tree.node)) {
-            Some((_, Some(error), _)) => {
+        let tree = if let Some(tree) = taken {
+            let tree = *tree;
+            let mut mounts = self.mounts.borrow_mut();
+            let Some(mount) = mounts.get_mut(id) else { return Viewed::Failed };
+            // The next whole tree owns its own content. Release the old revision even on a decline or error.
+            for handle in mount.content.drain(..) {
+                (viewing.release)(handle);
+            }
+            if let Some(error) = tree.error {
                 log::warn!("plugin {}: the renderer of part {} threw: {error}", guest.id(), id.key);
                 return Viewed::Failed;
             }
-            Some((rev, None, node)) if node.is_null() => Some((rev, None)),
-            Some((rev, None, node)) => match super::timed(|| serde_json::from_value::<v2::Node>(node)) {
-                Ok(node) => Some((rev, Some(Box::new(node)))),
-                Err(error) => {
-                    log::warn!("plugin {}: a tree for part {} the host cannot read: {error}", guest.id(), id.key);
-                    return Viewed::Failed;
+            if !tree.whole || tree.memo != 0 || !tree.released.is_empty() {
+                log::warn!("plugin {}: a claim must return a whole tree with revision-local content", guest.id());
+                return Viewed::Failed;
+            }
+            if tree.node.is_null() {
+                Some((tree.rev, None))
+            } else {
+                let mut handles = HashMap::new();
+                for (handle, bytes) in tree.content {
+                    let given = surface::new_content();
+                    if handles.insert(handle.0, given).is_some() {
+                        log::warn!("plugin {}: duplicate content handle in a claimed part", guest.id());
+                        return Viewed::Failed;
+                    }
+                    mount.content.push(given);
+                    (viewing.give)(given, bytes.0);
                 }
-            },
-            None => None,
+                let mut node = tree.node;
+                match super::timed(|| {
+                    rehandle(&mut node, &handles);
+                    serde_json::from_value::<v2::Node>(node)
+                }) {
+                    Ok(node) => Some((tree.rev, Some(Box::new(node)))),
+                    Err(error) => {
+                        log::warn!("plugin {}: a tree for part {} the host cannot read: {error}", guest.id(), id.key);
+                        return Viewed::Failed;
+                    }
+                }
+            }
+        } else {
+            None
         };
         // The newest part goes now, also beside a tree that was drawn for an older one: the JS host draws it next.
         if unsent {
-            self.tell(&guest, id, part, viewing.input.width);
+            self.tell(&guest, id, part, stamp);
         }
         let Some((rev, node)) = tree else { return Viewed::Pending };
         if let Some(mount) = self.mounts.borrow_mut().get_mut(id) {
@@ -1692,9 +1737,25 @@ impl crate::claim::Viewer for ClaimViewer {
     }
 }
 
+fn claim_geometry(host: &dyn Host, width: u16) -> ClaimGeometry {
+    use opentui::native::{CapabilityFlags, ImageProtocol, Multiplexer};
+    let app = host.app();
+    let session = app.session();
+    let pixel_graphics = session.capabilities().ok().is_some_and(|caps| match caps.image_protocol {
+        ImageProtocol::Kitty | ImageProtocol::Sixel => true,
+        ImageProtocol::Blocks => false,
+        ImageProtocol::Auto => {
+            caps.multiplexer == Multiplexer::None
+                && (caps.flags.contains(CapabilityFlags::KITTY_GRAPHICS) || caps.flags.contains(CapabilityFlags::SIXEL))
+        }
+    });
+    let cell_aspect_milli = (session.cell_aspect().clamp(1.0, 4.0) * 1000.0).round() as u16;
+    ClaimGeometry { width, pixel_graphics, cell_aspect_milli }
+}
+
 /// A digest of `part`: its JSON as the JS host would read it, hashed as it is written, so no copy of it is made. Two
 /// parts with the same digest are taken for one: 64 bits make another part's the same by chance negligible.
-fn digest(part: &opencode_plugin_abi::claim::Part) -> u64 {
+fn digest(part: &impl serde::Serialize) -> u64 {
     use std::hash::Hasher;
     struct Hashing(std::collections::hash_map::DefaultHasher);
     impl std::io::Write for Hashing {

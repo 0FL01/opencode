@@ -100,7 +100,13 @@ export interface Carrier {
   fetch(request: Json): Promise<Json>
   palette(): { mode: string; colors: Record<string, string> }
   changed(): void
-  claim?(target: Json, view: (part: Json, width: number) => Json): () => void
+  claim?(target: Json, view: (part: Json, width: number, frame?: ClaimFrame) => Json, options?: { palette?: boolean }): () => void
+}
+
+interface ClaimFrame {
+  pixelGraphics: boolean
+  cellAspect: number
+  content(bytes: Uint8Array): number
 }
 
 export interface Base {
@@ -126,11 +132,25 @@ export function context(base: Base, carrier: Carrier) {
   }
 
   const codeBlocks = new Set<string>()
-  const codeBlock = (language: string, render: (token: Json, context: Json) => unknown, part: Json, width: number) => {
+  const codeBlock = (language: string, render: (token: Json, context: Json) => unknown, part: Json, width: number, frame?: ClaimFrame) => {
     const info = String(part.info ?? "")
     const raw = "```" + info + "\n" + String(part.code ?? "") + (part.closed ? "\n```" : "")
     const token = { type: "code", raw, lang: info.trim() || undefined, text: String(part.code ?? "") }
-    const context = { conceal: true, concealCode: false, width, defaultRender: () => new FenceRenderable() }
+    const context = {
+      conceal: true, concealCode: false, width,
+      pixelGraphics: frame?.pixelGraphics ?? false,
+      cellAspect: frame?.cellAspect ?? 2,
+      // Image bytes are scoped to this revision and the host decodes them off the UI thread.
+      image(bytes: Uint8Array, size: { width: number; height: number }) {
+        if (!frame) throw new Error("claim image transport unavailable")
+        if (![size.width, size.height].every(n => Number.isInteger(n) && n > 0 && n <= 2048))
+          throw new Error("invalid claim image dimensions")
+        const node = new VNode("claim-image")
+        node.props = { width: size.width, height: size.height, handle: frame.content(bytes) }
+        return node
+      },
+      defaultRender: () => new FenceRenderable(),
+    }
     let drawn: unknown
     try {
       drawn = render(token, context)
@@ -1445,7 +1465,7 @@ export function context(base: Base, carrier: Carrier) {
       return base.themeMode
     },
     markdown: {
-      registerCodeBlockRenderer(language: string, render: (token: Json, context: Json) => unknown) {
+      registerCodeBlockRenderer(language: string, render: (token: Json, context: Json) => unknown, options?: { palette?: boolean }) {
         const name = infoStringToFiletype(language)
         if (!name) throw new Error("Markdown code-block language is required")
         if (codeBlocks.has(name)) throw new Error(`Markdown code-block renderer already registered: ${name}`)
@@ -1454,7 +1474,7 @@ export function context(base: Base, carrier: Carrier) {
           return () => {}
         }
         codeBlocks.add(name)
-        const end = carrier.claim({ type: "fence", name }, (part, width) => codeBlock(name, render, part, width))
+        const end = carrier.claim({ type: "fence", name }, (part, width, frame) => codeBlock(name, render, part, width, frame), options)
         return () => {
           if (codeBlocks.delete(name)) end()
         }
