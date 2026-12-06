@@ -28,6 +28,11 @@ export default Plugin.define({
       box.add(inner)
       return box
     })
+    context.markdown.registerCodeBlockRenderer("width", (_token: any, cx: any) => {
+      const box = new BoxRenderable(context.renderer, { width: "100%", flexDirection: "column" })
+      box.add(new TextRenderable(context.renderer, { content: "claim-width=" + cx.width }))
+      return box
+    })
     context.markdown.registerCodeBlockRenderer("boom", () => {
       throw new Error("boom")
     })

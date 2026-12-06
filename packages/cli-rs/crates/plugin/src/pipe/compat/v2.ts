@@ -100,7 +100,7 @@ export interface Carrier {
   fetch(request: Json): Promise<Json>
   palette(): { mode: string; colors: Record<string, string> }
   changed(): void
-  claim?(target: Json, view: (part: Json) => Json): () => void
+  claim?(target: Json, view: (part: Json, width: number) => Json): () => void
 }
 
 export interface Base {
@@ -126,11 +126,11 @@ export function context(base: Base, carrier: Carrier) {
   }
 
   const codeBlocks = new Set<string>()
-  const codeBlock = (language: string, render: (token: Json, context: Json) => unknown, part: Json) => {
+  const codeBlock = (language: string, render: (token: Json, context: Json) => unknown, part: Json, width: number) => {
     const info = String(part.info ?? "")
     const raw = "```" + info + "\n" + String(part.code ?? "") + (part.closed ? "\n```" : "")
     const token = { type: "code", raw, lang: info.trim() || undefined, text: String(part.code ?? "") }
-    const context = { conceal: true, concealCode: false, defaultRender: () => new FenceRenderable() }
+    const context = { conceal: true, concealCode: false, width, defaultRender: () => new FenceRenderable() }
     let drawn: unknown
     try {
       drawn = render(token, context)
@@ -1454,7 +1454,7 @@ export function context(base: Base, carrier: Carrier) {
           return () => {}
         }
         codeBlocks.add(name)
-        const end = carrier.claim({ type: "fence", name }, (part) => codeBlock(name, render, part))
+        const end = carrier.claim({ type: "fence", name }, (part, width) => codeBlock(name, render, part, width))
         return () => {
           if (codeBlocks.delete(name)) end()
         }

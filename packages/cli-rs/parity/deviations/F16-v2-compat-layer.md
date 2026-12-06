@@ -284,3 +284,5 @@ Solid's universal renderer into plain nodes, which each view reads into a contra
 **Reason.** Plugin UI code is native and in-process, and TypeScript is a compatibility shim on
 the JS host, the second tier: what it cannot read in the frame, or that the contract does not carry, it reports rather
 than imitates.
+
+- **Fence renderer width.** The native compatibility context exposes a `width` (terminal cells) in the second argument of `markdown.registerCodeBlockRenderer`. The pipe sends the claim's available width and reoffers an unchanged part when that width changes. This is a native extension; plugins may use the host's normal layout on clients without it.

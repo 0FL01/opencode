@@ -128,6 +128,8 @@ pub enum Down {
         activation: u64,
         claim: usize,
         mount: v2::MountId,
+        /// The available part width in terminal cells, not the terminal width.
+        width: u16,
         part: opencode_plugin_abi::claim::Part,
     },
     /// The host adopted revision `rev` of `mount`: the next one builds on it.
