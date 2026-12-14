@@ -155,7 +155,7 @@ impl Media {
         let Ok(capabilities) = tui.app.session().capabilities() else { return ImageProtocol::Blocks };
         let flags = capabilities.flags;
         resolve_protocol(
-            capabilities.image_protocol,
+            opencode_ui::image::protocol(&tui.app),
             capabilities.multiplexer == Multiplexer::Tmux,
             flags.contains(CapabilityFlags::KITTY_GRAPHICS),
             flags.contains(CapabilityFlags::SIXEL),

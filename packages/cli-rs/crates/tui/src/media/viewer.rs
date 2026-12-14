@@ -678,7 +678,7 @@ impl Viewer {
             tui.app.spawn(files::picture(item, sources, None), move |_, result| {
                 let Some(viewer) = weak.upgrade().filter(|viewer| viewer.load_gen.get() == generation) else { return };
                 let Some(tui) = viewer.tui.upgrade() else { return };
-                let image = ImageView::new(&tui.app)
+                let image = opencode_ui::image::view(&tui.app)
                     .fit(ImageFit::Contain)
                     .width(Length::percent(100.0))
                     .height(Length::percent(100.0));
@@ -1219,7 +1219,7 @@ impl Card {
         let theme = tui.page();
         let frame = View::new(&tui.app).height(CARD_HEIGHT).align_items(Align::Center).justify(Justify::Center);
         let image = (item.kind == MediaKind::Image).then(|| {
-            let image = ImageView::new(&tui.app)
+            let image = opencode_ui::image::view(&tui.app)
                 .fit(ImageFit::Cover)
                 .width(Length::percent(100.0))
                 .height(Length::percent(100.0));

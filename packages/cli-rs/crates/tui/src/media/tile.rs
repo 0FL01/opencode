@@ -2,7 +2,7 @@
 //! row that opens the viewer.
 
 use opentui::native::ImageFit;
-use opentui::widget::{ImageView, VideoEvent, VideoView};
+use opentui::widget::{VideoEvent, VideoView};
 
 use super::model::{MediaItem, MediaKind, is_playable_video, media_name};
 use crate::prelude::*;
@@ -437,7 +437,7 @@ impl TileInner {
         let loaded = self.picture.borrow().as_ref().map(|result| result.as_ref().ok().map(|(image, _)| image.clone()));
         match loaded {
             Some(Some(picture)) => {
-                let image = ImageView::new(&tui.app)
+                let image = opencode_ui::image::view(&tui.app)
                     .fit(ImageFit::Cover)
                     .width(Length::percent(100.0))
                     .height(Length::percent(100.0));
@@ -482,8 +482,10 @@ impl TileInner {
         else {
             return;
         };
-        let image =
-            ImageView::new(&tui.app).fit(ImageFit::Cover).width(Length::percent(100.0)).height(Length::percent(100.0));
+        let image = opencode_ui::image::view(&tui.app)
+            .fit(ImageFit::Cover)
+            .width(Length::percent(100.0))
+            .height(Length::percent(100.0));
         self.root.add(&image.image(Some(still)));
         self.add_badge(tui, duration);
     }
