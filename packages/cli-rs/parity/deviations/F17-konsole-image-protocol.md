@@ -1,32 +1,45 @@
-# F17: Konsole image protocol compatibility
+# F17: Konsole and Yakuake image compatibility
 
-OpenTUI 0.9.13 chooses Kitty graphics by default on Konsole. Its native
-renderer salts Kitty image IDs over the unsigned 32-bit range. Konsole 26.08.2
-accepts the Kitty capability query but interprets IDs above 2147483647 as zero.
-The upload is acknowledged, then placement returns ENOENT (No such image).
-In normal frames OpenTUI uses q=2, suppressing the reply; the result is a
-black image reservation. The random salt makes this intermittent between
-process starts.
+The full-screen Linux CLI prefers Kitty graphics when Konsole advertises it.
+Other clients without the adapter retain the Sixel/blocks fallback. Explicit
+`OPENTUI_IMAGE_PROTOCOL` still wins and automatic multiplexer graphics use
+blocks. The pixel capability reported to TS claims uses the same policy as
+native images, including previews and rich media.
 
-The native client selects Sixel on detected Konsole when Sixel was advertised;
-otherwise it uses terminal blocks. Explicit OPENTUI_IMAGE_PROTOCOL overrides
-still win. Other terminals keep native Auto, and automatic multiplexer graphics
-use blocks. The pixel capability reported to TS claims uses the same policy
-as the native ImageView. This is a compatibility workaround, not a change to
-the vendored OpenTUI ID allocator. Revisit after either upstream fix.
+Konsole 26.08.2 and 26.12.0 parse Kitty identifiers with `QString::toInt`:
+IDs above 2147483647 become zero. An upload can succeed but its placement
+returns ENOENT, leaving the reservation black. The previous workaround used
+Sixel, but in 26.12.0 `Screen::eraseBlock` clears the column after a placement
+and `SixelCharacterAdd` expands the last band to six full pixels. A 260-pixel
+chart occupies 264 pixels and clears 14 rather than 13 rows of 20 pixels,
+erasing X labels. Yakuake embeds the same terminal widget.
 
-Reproduction: in an isolated Konsole, transmit the same RGB image with Kitty
-IDs 12345, 2147483647, 2147483648, and 3178097875 and q=0. Upload and placement
-are OK for the first two; for the latter two the replies name i=0 and placement
-returns ENOENT. A wide OCUI dashboard reproduces all-black chart areas when
-the renderer chooses a salt above the signed limit. The same dashboard
-renders its series with Sixel.
+OpenTUI 0.9.15's local Host calls `ot_session_drain_stdout` directly. Only the
+Linux `opencode-native` executable wraps that symbol at link time. Once the
+full-screen image policy selects Kitty on Konsole the matching session uses
+`ot_session_drain_output` with a bounded header adapter instead. This does not
+patch OpenTUI, wrap system writes, or change the remote/mini host. Inline
+uploads, placements and deletes are quiet (`q=2`); file transport with
+acknowledgements is not used on Konsole. Other packets pass through unchanged.
 
-Optional real-terminal regression on Linux:
-  bun script/konsole-smoke/run.ts
-The isolated offscreen Konsole uses a fake backend and captures its actual
-Qt widget at 1920x1080, 1200x1500 and 1920x1080. It asserts no automatic
-Kitty upload/placement, real Sixel output, and a substantial number and
-horizontal extent of pixels of every plotted series (not just legend colors).
-It requires Konsole, Qt6Widgets development files, g++, util-linux script,
-dbus-run-session and Python Pillow, and removes its temporary files.
+On an OpenTUI upgrade recheck `renderer.zig` and `terminal-image.zig`. Full-screen
+image IDs span one salt plus 26 bits, **not** arbitrary u32s. Keeping the last
+nine decimal digits plus a leading 1 for ten-digit IDs cannot alias two live
+IDs in that range. Shorter IDs move the first digit to the end after replacing
+it with 1 (e.g. 234 → 1342), so no lookahead or unwritten acknowledgement is
+needed even for a span ending in the middle of a number. This is reversible
+for each shorter length. In a live range straddling 10^9, nine-digit IDs are
+above 932 million (mapped above 1.32 billion), while ten-digit IDs are below
+1.068 billion and stay there. Clipped placement runs start at 2^31 and count
+screen runs; mapped IDs stay separate from normal placements.
+This is not a general mapping for scrollback, which allocates history IDs
+separately. Remove the adapter when upstream supports signed-safe Kitty IDs.
+
+Regression: `bun run cargo test -p opencode-cli --bin opencode-native konsole::`
+exercises header splits, backpressure, ID bounds and lifecycle. On Linux run
+`bun script/konsole-smoke/run.ts [binary]` with a Kitty-capable Konsole,
+Qt6Widgets development files, g++, util-linux script, dbus-run-session and
+Python Pillow. The isolated fake session captures Qt pixels at 1920x1080,
+1200x1500 and 1920x1080. It checks for black strips, series beyond legends,
+Kitty uploads/placements/deletes, and positive signed IDs. Pass `flow` after
+the binary to check the native cell path instead.

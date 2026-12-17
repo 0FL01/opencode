@@ -274,7 +274,13 @@ pub(crate) fn sync_transport(tui: &Tui) {
             requested
         }
     };
-    let next = if tui.rich_media() || tui.transcript_media() { KittyImageTransport::File } else { previous };
+    let next = if opencode_ui::image::needs_inline_images(&tui.app) {
+        KittyImageTransport::Raw
+    } else if tui.rich_media() || tui.transcript_media() {
+        KittyImageTransport::File
+    } else {
+        previous
+    };
     if tui.app.kitty_image_transport_status().requested != next {
         tui.app.set_kitty_image_transport(next);
     }

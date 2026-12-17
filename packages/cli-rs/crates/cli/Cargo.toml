@@ -46,6 +46,9 @@ opencode-tui.workspace = true
 opencode-ui.workspace = true
 opencode-util.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+memchr.workspace = true
+
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["termios", "event", "pty"] }
 libc.workspace = true

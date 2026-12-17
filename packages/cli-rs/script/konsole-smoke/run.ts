@@ -20,8 +20,8 @@ const run = (args: string[]) => {
 const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'"
 
 const flow = process.argv[3] === "flow"
-const gallery = flow ? await Bun.file(root+"/crates/plugin/examples/pipe/rich-ui/gallery.json").json() : []
-const charts = flow ? gallery.filter((p: {type: string}) => p.type === "flow") : [
+const gallery: {type: string}[] = flow ? await Bun.file(root+"/crates/plugin/examples/pipe/rich-ui/gallery.json").json() : []
+const charts = flow ? gallery.filter(p => p.type === "flow") : [
   {type:"dashboard",title:"Radeon 780M Prefill",children:[
     {type:"bar",title:"Prefill speed",unit:"tok/s",highlight:"Wave 11",data:[
       ["Baseline",285.79],["Switches",334.04],["Direct FP16",354.26],

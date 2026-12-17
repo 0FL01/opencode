@@ -105,6 +105,8 @@ pub fn run(context: &Context, args: &RootArgs) -> error::Result<()> {
     let plugins = External { config_dir: paths.config.clone(), cwd: directory.clone() };
     // The TUI's tasks run on this runtime: `App::runtime` uses the multi-threaded runtime it starts in.
     let _guard = runtime.enter();
+    #[cfg(target_os = "linux")]
+    opencode_ui::image::install_konsole_adapter(crate::konsole::bind);
     opencode_tui::run(Launch {
         deps: Deps {
             client,

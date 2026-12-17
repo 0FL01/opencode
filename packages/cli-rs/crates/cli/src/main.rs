@@ -4,6 +4,8 @@ mod commands;
 mod completions;
 mod env;
 mod help;
+#[cfg(target_os = "linux")]
+mod konsole;
 mod output;
 mod panic;
 mod parse;
