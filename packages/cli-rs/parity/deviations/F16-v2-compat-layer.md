@@ -290,6 +290,11 @@ than imitates.
 - **Fence graphics.** The same native renderer context exposes the detected
   image capability as pixelGraphics, the terminal cell height/width ratio as
   cellAspect, and image(bytes, { width, height }) for a native image node.
+  When OpenTUI knows the terminal resolution, cellPixelWidth and cellPixelHeight
+  give the pixel size of a cell. Round the full image dimensions, not each
+  cell. Both are undefined before the first measurement. During resize an
+  existing pixel claim reuses its last measured cell size until a new reply
+  arrives. A change reoffers the claim even at the same width and aspect.
   Image bytes belong to one whole claim revision and are bounded on the JS
   host, remapped to host-local handles, and released when the next revision
   replaces them. Native decoding and memory limits also apply. A renderer

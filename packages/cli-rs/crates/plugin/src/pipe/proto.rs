@@ -13,13 +13,18 @@ pub const VERSION: u32 = 1;
 pub const MAGIC: &str = "opencode-js-host";
 
 /// Geometry and graphics support supplied to a claimed part.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ClaimGeometry {
     pub width: u16,
     /// Whether the terminal supports real image graphics rather than Unicode blocks.
     pub pixel_graphics: bool,
     /// Cell height divided by cell width, in thousandths.
     pub cell_aspect_milli: u16,
+    /// Keep fractional cell sizes: OpenTUI rounds only the full placement's pixel dimensions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_pixel_width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_pixel_height: Option<f64>,
 }
 
 /// From the host to the JS host. Each message with a `seq` is acknowledged on receipt ([`Up::Ack`]).

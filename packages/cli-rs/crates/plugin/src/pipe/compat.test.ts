@@ -1903,13 +1903,20 @@ test("claim images are serialized as revision-local content and report geometry"
   ctx.markdown.registerCodeBlockRenderer("pixel", (_token: Json, cx: Json) => {
     expect(cx.pixelGraphics).toBe(true)
     expect(cx.cellAspect).toBe(2.2)
+    expect([cx.cellPixelWidth, cx.cellPixelHeight]).toEqual([10.25, 22.55])
     return cx.image(data, { width: cx.width, height: 8 })
   }, { palette: true })
   expect(fake.claims[0].palette).toBe(true)
-  const frame = { pixelGraphics: true, cellAspect: 2.2, content: (bytes: Uint8Array) => {
-    content.push(bytes)
-    return 17
-  } }
+  const frame = {
+    pixelGraphics: true,
+    cellAspect: 2.2,
+    cellPixelWidth: 10.25,
+    cellPixelHeight: 22.55,
+    content(bytes: Uint8Array) {
+      content.push(bytes)
+      return 17
+    },
+  }
   expect(fake.claims[0].view(fence("pixel", "same"), 36, frame)).toEqual({
     type: "image", content: { content: 17 }, fit: "fill",
     layout: { width: { cells: 36 }, height: { cells: 8 }, shrink: false },

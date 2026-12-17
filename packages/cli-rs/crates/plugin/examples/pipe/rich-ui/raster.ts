@@ -4,7 +4,10 @@ import type { Axis } from "./plot.ts"
 
 export type Ink = readonly [number, number, number, number]
 export type Point = readonly [number, number]
-type Paint = { background: Ink; grid: Ink; axis: Ink }
+export type CellPixels = { cellPixelWidth?: number; cellPixelHeight?: number }
+export type Paint = { background: Ink; grid: Ink; axis: Ink; pixels?: CellPixels }
+
+const MAX_SIDE = 1440
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let i = 0; i < 8; i++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1
@@ -38,8 +41,8 @@ export class Raster {
       !Number.isInteger(height) ||
       width < 1 ||
       height < 1 ||
-      width > 1440 ||
-      height > 1440
+      width > MAX_SIDE ||
+      height > MAX_SIDE
     )
       throw new RangeError("raster dimensions")
     this.pixels = new Uint8Array(width * height * 4)
@@ -201,9 +204,21 @@ export class Raster {
   }
 }
 
-export function dimensions(cols: number, rows: number, aspect: number) {
+export function dimensions(cols: number, rows: number, aspect: number, pixels?: CellPixels) {
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || cols > 120 || rows < 1 || rows > 25)
     throw new RangeError("chart cell dimensions")
+  const cw = pixels?.cellPixelWidth ?? 0
+  const ch = pixels?.cellPixelHeight ?? 0
+  if (cw >= 1 && cw <= 256 && ch >= 1 && ch <= 256) {
+    // OpenTUI rounds the full placement, not individual cells. Scale both axes
+    // together only when native resolution would exceed the raster budget.
+    const w = Math.round(cols * cw)
+    const h = Math.round(rows * ch)
+    const scale = Math.min(1, MAX_SIDE / Math.max(w, h))
+    const width = Math.max(1, Math.round(w * scale))
+    const height = Math.max(1, Math.round(h * scale))
+    return { cell: width / cols, row: height / rows, width, height }
+  }
   const cell = 12,
     row = Math.round(cell * Math.max(1, Math.min(4, Number.isFinite(aspect) ? aspect : 2)))
   return { cell, row, width: cols * cell, height: rows * row }
@@ -248,7 +263,7 @@ export function linePng(
   paint: Paint,
   colors: Ink[],
 ): Buffer {
-  const { cell, row, width, height } = dimensions(cols, rows, aspect)
+  const { cell, row, width, height } = dimensions(cols, rows, aspect, paint.pixels)
   const raster = new Raster(width, height, paint.background)
   // Place the top and bottom samples at the native tick-row centres.
   const x0 = cell / 2,
@@ -281,8 +296,9 @@ export function barPng(
   track: Ink,
   normal: Ink,
   highlight: Ink,
+  pixels?: CellPixels,
 ): Buffer {
-  const { row, width, height } = dimensions(cols, panel.data.length, aspect)
+  const { row, width, height } = dimensions(cols, panel.data.length, aspect, pixels)
   const raster = new Raster(width, height, background)
   const max = Math.max(...panel.data.map((p) => p[1]))
   const thickness = Math.max(3, Math.round(row * 0.38))

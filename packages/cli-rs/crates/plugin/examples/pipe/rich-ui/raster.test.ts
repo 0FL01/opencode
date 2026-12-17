@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { inflateSync } from "node:zlib"
-import { barPng, linePng, type Ink } from "./raster.ts"
+import { barPng, dimensions, linePng, type Ink } from "./raster.ts"
 import { axisFor } from "./plot.ts"
 import type { Bar, Line } from "./chart.ts"
 
@@ -61,4 +61,36 @@ test("large chart rendering is bounded and deterministic", () => {
   expect(png.length).toBeLessThan(512 * 1024)
   expect(render().equals(png)).toBe(true)
   expect(() => linePng(line, axis, 121, 13, 2, { background: bg, grid: track, axis: track }, [blue, green, red, blue])).toThrow()
+})
+
+test("PNG placements round only after multiplying by the native cell size", () => {
+  const pixels = { cellPixelWidth: 9.5, cellPixelHeight: 20.25 }
+  const panel: Bar = { type: "bar", title: "Bars", data: [["a", 1], ["b", 2]] }
+  const bars = readPng(barPng(panel, 31, 2, bg, track, blue, green, pixels))
+  expect([bars.width, bars.height]).toEqual([295, 41])
+  expect(bars.pixel(20, 10)).toEqual([...blue])
+  expect(bars.pixel(20, 20)).toEqual([...bg])
+  const line: Line = { type: "line", title: "Trend", domain: [0, 1], series: [{ label: "a", data: [0, 1] }] }
+  const paint = { background: bg, grid: track, axis: track, pixels }
+  const plot = readPng(linePng(line, axisFor(line, 13), 40, 13, 2, paint, [red]))
+  expect([plot.width, plot.height]).toEqual([380, 263])
+  expect(plot.pixel(4, 253)).toEqual([...red])
+  expect(plot.pixel(375, 10)).toEqual([...red])
+})
+
+test("missing or invalid cell pairs keep the old aspect-based raster; large placements stay bounded", () => {
+  for (const pixels of [
+    undefined,
+    { cellPixelWidth: 9 },
+    { cellPixelWidth: 0, cellPixelHeight: 18 },
+    { cellPixelWidth: 9, cellPixelHeight: NaN },
+    { cellPixelWidth: Infinity, cellPixelHeight: 18 },
+  ]) {
+    expect(dimensions(40, 13, 2.2, pixels)).toEqual({ cell: 12, row: 26, width: 480, height: 338 })
+  }
+  const large = { cellPixelWidth: 24, cellPixelHeight: 48 }
+  expect(dimensions(120, 25, 2, large)).toEqual({ cell: 12, row: 24, width: 1440, height: 600 })
+  expect(dimensions(10, 25, 2, { cellPixelWidth: 40, cellPixelHeight: 80 }).height).toBe(1440)
+  expect(() => dimensions(121, 25, 2, large)).toThrow()
+  expect(() => dimensions(120, 26, 2, large)).toThrow()
 })

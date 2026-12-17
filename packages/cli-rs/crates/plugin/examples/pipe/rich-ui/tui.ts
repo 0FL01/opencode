@@ -15,7 +15,7 @@ import {
   type Flow,
 } from "./chart.ts"
 import { axisFor, plotLine, xLabels } from "./plot.ts"
-import { barPng, linePng, type Ink } from "./raster.ts"
+import { barPng, linePng, type CellPixels, type Ink } from "./raster.ts"
 import { buildGraphic, num, short, percent } from "./advanced.ts"
 import { flameLayout } from "./statistics.ts"
 import { layoutFlow, type FlowSpan } from "./flow.ts"
@@ -84,7 +84,7 @@ const changeText = (value: number, baseline: number, unit?: string) => {
   )
 }
 
-type NativeClaim = {
+type NativeClaim = CellPixels & {
   width: number
   pixelGraphics: boolean
   cellAspect: number
@@ -95,7 +95,7 @@ export default Plugin.define({
   id: "local-rich-ui",
   setup(context) {
     // The native host adds geometry and a revision-local image factory to the renderer context.
-    const register = context.markdown.registerCodeBlockRenderer as (
+    const register = context.markdown.registerCodeBlockRenderer as unknown as (
       language: string,
       render: (token: { raw: string; text: string }, claim: NativeClaim) => BoxRenderable | undefined,
       options: { palette: boolean },
@@ -122,6 +122,7 @@ export default Plugin.define({
         const aspect = Math.max(1, Math.min(4, Number.isFinite(claim.cellAspect) ? claim.cellAspect : 2))
         const bg = background.toInts()
         const paint = {
+          pixels: pixels ? claim : undefined,
           background: bg,
           grid: mix(bg, fg.toInts(), 0.16),
           axis: mix(bg, fg.toInts(), 0.4),
@@ -189,6 +190,7 @@ export default Plugin.define({
                 mix(bg, fg.toInts(), 0.12),
                 color("blue").toInts(),
                 color("green").toInts(),
+                paint.pixels,
               ),
               { width: barWidth, height: panel.data.length },
             )

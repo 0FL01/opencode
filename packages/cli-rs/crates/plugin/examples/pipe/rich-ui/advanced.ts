@@ -1,10 +1,10 @@
 import type { Advanced, Area, Bars, Scatter, Histogram, Boxplot, Trace, Pie, Series } from "./chart.ts"
 import { axisFromDomain, numericDomain, xLabels } from "./plot.ts"
-import { Raster, dimensions, polyline, type Ink, type Point } from "./raster.ts"
+import { Raster, dimensions, polyline, type Ink, type Paint, type Point } from "./raster.ts"
 import { boxStats, histogram, portions } from "./statistics.ts"
 
 type Plotted = Exclude<Advanced, { type: "heatmap" | "flame" }>
-export type Paint = { background: Ink; grid: Ink; axis: Ink }
+export type { Paint } from "./raster.ts"
 export type Legend = { text: string; ink: Ink }
 export type Graphic = {
   raster: Raster
@@ -34,7 +34,7 @@ const key = (s: Series<unknown>[], colors: Ink[]): Legend[] =>
   s.map((item, i) => ({ text: item.label, ink: colors[i] }))
 
 function make(cols: number, rows: number, aspect: number, paint: Paint, leftWidth = 0, left: string[] = []) {
-  const dim = dimensions(cols, rows, aspect)
+  const dim = dimensions(cols, rows, aspect, paint.pixels)
   const result: Graphic = {
     raster: new Raster(dim.width, dim.height, paint.background),
     cols,

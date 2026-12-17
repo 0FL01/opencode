@@ -6,12 +6,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
+use std::time::Duration;
 
 use opencode_plugin_abi::interact::{Event, Handled};
 use opencode_plugin_abi::v2::{self, ContentRef};
 use opencode_plugin_abi::{Changed, HostRequest, InputTo, Manifest, Request, Scope, Span};
 use opencode_ui::keymap::TuiCommand;
 use opentui::keymap::Disposer;
+use opentui::prelude::{App, TimerId};
 
 use super::proto::{ClaimGeometry, Down, Listener, Revision};
 use super::{Call, Scripts, Waiting, count};
@@ -196,6 +198,7 @@ pub(crate) fn define(scripts: &Rc<Scripts>, loaded: Rc<Loaded>) -> (Definition, 
                 activation,
                 viewers: RefCell::default(),
                 claims: RefCell::default(),
+                pixel_timer: Cell::new(None),
                 over_cap: Cell::new(false),
                 watches: RefCell::default(),
                 pushed: RefCell::default(),
@@ -257,6 +260,8 @@ pub(crate) struct Guest {
     viewers: RefCell<Vec<Rc<Viewer>>>,
     /// Its renderer claims' viewers, as its manifest lists them.
     claims: RefCell<Vec<Rc<ClaimViewer>>>,
+    /// One pending terminal resolution check for all the plugin's claims.
+    pixel_timer: Cell<Option<TimerId>>,
     /// A fence over [`FENCE_BYTES`] kept the host's code view, which the log said once.
     over_cap: Cell<bool>,
     /// The reads it watches, by its key, with the value last pushed.
@@ -448,6 +453,28 @@ impl Guest {
         if !self.ended() {
             self.activation.invalidate();
         }
+    }
+
+    fn cancel_pixel_timer(&self) {
+        if let (Some(timer), Some(host)) = (self.pixel_timer.take(), self.host.upgrade()) {
+            host.app().cancel_timer(timer);
+        }
+    }
+
+    // A resize clears the resolution. OpenTUI requests it again but sends no event for the reply.
+    // Check with backoff through its five-second reply window, not once per mount or every frame.
+    fn await_pixels(self: &Rc<Self>, app: &App, delay: u64) {
+        let weak = Rc::downgrade(self);
+        let timer = app.set_timeout(Duration::from_millis(delay), move |cx| {
+            let Some(guest) = weak.upgrade().filter(|guest| !guest.ended()) else { return };
+            guest.pixel_timer.set(None);
+            if cx.app().session().resolution().is_some() {
+                guest.activation.invalidate();
+            } else if delay < 2560 {
+                guest.await_pixels(cx.app(), delay * 2);
+            }
+        });
+        self.pixel_timer.set(Some(timer));
     }
 
     /// The setup again returned, or the plugin's registrations changed. A change of its commands alone outside a route
@@ -763,6 +790,7 @@ impl Guest {
         if self.disposed.replace(true) {
             return;
         }
+        self.cancel_pixel_timer();
         if let Some(watcher) = self.watcher.take() {
             watcher.dispose();
         }
@@ -1190,8 +1218,19 @@ fn register(setup: &mut Setup<'_>, guest: &Rc<Guest>) {
         );
     }
     let watching = Rc::downgrade(guest);
-    let watcher = setup.host().watch(Rc::new(move |_: &opencode_plugin_abi::Changed| {
+    let watcher = setup.host().watch(Rc::new(move |changed: &opencode_plugin_abi::Changed| {
         if let Some(guest) = watching.upgrade() {
+            // A change of cell size can leave the part's width and even its cell aspect unchanged.
+            if changed.size && guest.claims.borrow().iter().any(|claim| !claim.mounts.borrow().is_empty()) {
+                guest.cancel_pixel_timer();
+                if let Some(host) = guest.host.upgrade() {
+                    if host.app().session().resolution().is_some() {
+                        guest.activation.invalidate();
+                    } else if opencode_ui::image::supports_pixels(host.app()) {
+                        guest.await_pixels(host.app(), 20);
+                    }
+                }
+            }
             guest.refresh();
             if let Some(scripts) = guest.scripts.upgrade() {
                 scripts.theme();
@@ -1728,12 +1767,21 @@ impl crate::claim::Viewer for ClaimViewer {
         if self.mounts.borrow().get(id).is_some_and(|mount| mount.offered.is_some()) {
             self.settle(id, !viewing.input.full);
         }
-        let stamp = (digest(part), claim_geometry(host, viewing.input.width), digest(&viewing.input.palette));
-        let (taken, unsent) = {
+        let geometry = claim_geometry(host, viewing.input.width);
+        let (taken, sent) = {
             let mut mounts = self.mounts.borrow_mut();
             let mount = mounts.entry(id.clone()).or_default();
-            (mount.pending.take(), mount.sent != Some(stamp))
+            if geometry.pixel_graphics
+                && geometry.cell_pixel_width.is_none()
+                && guest.pixel_timer.get().is_none()
+                && !mount.started
+            {
+                guest.await_pixels(host.app(), 20);
+            }
+            (mount.pending.take(), mount.sent)
         };
+        let geometry = during_resize(geometry, sent.map(|(_, last, _)| last));
+        let stamp = (digest(part), geometry, digest(&viewing.input.palette));
         // The renderer threw, or gave what the host cannot read: the part falls back for its mount, which ends on the
         // JS host ([`ClaimViewer::fell`]); the plugin goes on. No newer part goes to it first.
         let tree = if let Some(tree) = taken {
@@ -1781,7 +1829,7 @@ impl crate::claim::Viewer for ClaimViewer {
             None
         };
         // The newest part goes now, also beside a tree that was drawn for an older one: the JS host draws it next.
-        if unsent {
+        if sent != Some(stamp) {
             self.tell(&guest, id, part, stamp);
         }
         let Some((rev, node)) = tree else { return Viewed::Pending };
@@ -1808,12 +1856,32 @@ impl crate::claim::Viewer for ClaimViewer {
     }
 }
 
+// OpenTUI temporarily clears the resolution on resize. Keep the last measured cell
+// size (not the old panel width) until the reply, instead of encoding and uploading
+// a fallback PNG and immediately replacing it with another full-size image.
+fn during_resize(now: ClaimGeometry, previous: Option<ClaimGeometry>) -> ClaimGeometry {
+    if now.pixel_graphics
+        && now.cell_pixel_width.is_none()
+        && let Some(last) = previous.filter(|last| last.pixel_graphics && last.cell_pixel_width.is_some())
+    {
+        return ClaimGeometry { width: now.width, ..last };
+    }
+    now
+}
+
 fn claim_geometry(host: &dyn Host, width: u16) -> ClaimGeometry {
     let app = host.app();
     let session = app.session();
     let pixel_graphics = opencode_ui::image::supports_pixels(app);
     let cell_aspect_milli = (session.cell_aspect().clamp(1.0, 4.0) * 1000.0).round() as u16;
-    ClaimGeometry { width, pixel_graphics, cell_aspect_milli }
+    let (columns, rows) = app.size();
+    let (cell_pixel_width, cell_pixel_height) = match session.resolution() {
+        Some((w, h)) if w > 0 && h > 0 && columns > 0 && rows > 0 => {
+            (Some(f64::from(w) / f64::from(columns)), Some(f64::from(h) / f64::from(rows)))
+        }
+        _ => (None, None),
+    };
+    ClaimGeometry { width, pixel_graphics, cell_aspect_milli, cell_pixel_width, cell_pixel_height }
 }
 
 /// A digest of `part`: its JSON as the JS host would read it, hashed as it is written, so no copy of it is made. Two
@@ -1891,5 +1959,40 @@ mod tests {
         assert_eq!(children[1]["source"], serde_json::json!({"content": 42}));
         assert_eq!(children[2]["content"], serde_json::json!({"content": u64::MAX}));
         assert_eq!(children[3]["content"], serde_json::json!(3));
+    }
+
+    #[test]
+    fn claim_geometry_tracks_pixel_replies_at_the_same_part_width_and_aspect() {
+        let host = crate::tests::host();
+        let app = &host.app;
+        let geometry = || claim_geometry(&*host, 30);
+        let missing = geometry();
+        let wire = serde_json::to_value(missing).unwrap();
+        assert_eq!(missing.cell_aspect_milli, 2000);
+        assert!(wire.get("cell_pixel_width").is_none());
+        assert!(wire.get("cell_pixel_height").is_none());
+
+        app.session().set_image_resolution(40, 6, 380, 114).unwrap();
+        let first = geometry();
+        let wire = serde_json::to_value(first).unwrap();
+        assert_eq!(wire["cell_pixel_width"], 9.5);
+        assert_eq!(wire["cell_pixel_height"], 19.0);
+
+        app.session().set_image_resolution(0, 0, 0, 0).unwrap();
+        app.resize(80, 12);
+        assert_eq!(geometry(), missing);
+        app.session().set_image_resolution(80, 12, 880, 264).unwrap();
+        let next = geometry();
+        assert_eq!((next.cell_pixel_width, next.cell_pixel_height), (Some(11.0), Some(22.0)));
+        assert_eq!(next.cell_aspect_milli, first.cell_aspect_milli);
+        assert_ne!(next, first, "a different pixel size must change the claim's stamp");
+
+        let prior = ClaimGeometry { pixel_graphics: true, ..first };
+        let pending = ClaimGeometry { width: 58, pixel_graphics: true, ..missing };
+        let measured = ClaimGeometry { width: 58, pixel_graphics: true, ..next };
+        assert_eq!(during_resize(pending, None), pending);
+        assert_eq!(during_resize(pending, Some(prior)), ClaimGeometry { width: 58, ..prior });
+        assert_eq!(during_resize(measured, Some(prior)), measured);
+        assert_eq!(during_resize(missing, Some(prior)), missing);
     }
 }

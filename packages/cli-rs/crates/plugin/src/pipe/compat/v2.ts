@@ -106,6 +106,8 @@ export interface Carrier {
 interface ClaimFrame {
   pixelGraphics: boolean
   cellAspect: number
+  cellPixelWidth?: number
+  cellPixelHeight?: number
   content(bytes: Uint8Array): number
 }
 
@@ -140,6 +142,8 @@ export function context(base: Base, carrier: Carrier) {
       conceal: true, concealCode: false, width,
       pixelGraphics: frame?.pixelGraphics ?? false,
       cellAspect: frame?.cellAspect ?? 2,
+      cellPixelWidth: frame?.cellPixelWidth,
+      cellPixelHeight: frame?.cellPixelHeight,
       // Image bytes are scoped to this revision and the host decodes them off the UI thread.
       image(bytes: Uint8Array, size: { width: number; height: number }) {
         if (!frame) throw new Error("claim image transport unavailable")

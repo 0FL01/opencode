@@ -130,6 +130,16 @@ test("raster charts have bounded PNGs and a populated cell fallback at narrow an
   }
 })
 
+test("all advanced PNGs use the plotted cells, excluding the label column", () => {
+  const pixels = { cellPixelWidth: 10, cellPixelHeight: 21 }
+  for (const panel of examples) {
+    if (panel.type === "flame" || panel.type === "heatmap") continue
+    const g = buildGraphic(panel, 80, 2.1, { ...paint, pixels }, colors)
+    const png = g.raster.png()
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([g.cols * 10, g.rows * 21])
+  }
+})
+
 test("constant, zero and tiny samples render without non-finite geometry", () => {
   const cases: Advanced[] = [
     { type: "scatter", title: "Single", series: [{ label: "point", data: [[1e15, Number.MIN_VALUE]] }] },

@@ -214,9 +214,14 @@ interface Surface {
   unmount?: (mount: Json, handover?: boolean, focused?: string) => void
 }
 
-interface ClaimFrame {
+interface ClaimGeometry {
   pixelGraphics: boolean
   cellAspect: number
+  cellPixelWidth?: number
+  cellPixelHeight?: number
+}
+
+interface ClaimFrame extends ClaimGeometry {
   content(bytes: Uint8Array): number
 }
 
@@ -226,14 +231,12 @@ interface Claim {
   view: (part: Json, width: number, frame: ClaimFrame) => Json
 }
 
-interface ClaimMount {
+interface ClaimMount extends ClaimGeometry {
   id: Json
   claim: number
   // Keep the current part until its tree is adopted.
   part: Json
   width: number
-  pixelGraphics: boolean
-  cellAspect: number
   rev: number
   inflight: boolean
   dirty: boolean
@@ -521,6 +524,8 @@ function viewClaim(plugin: Plugin, mount: ClaimMount) {
     node = claim.view(mount.part, mount.width, {
       pixelGraphics: mount.pixelGraphics,
       cellAspect: mount.cellAspect,
+      cellPixelWidth: mount.cellPixelWidth,
+      cellPixelHeight: mount.cellPixelHeight,
       content(value) {
         if (!(value instanceof Uint8Array) || value.length === 0 || value.length > 512 * 1024 ||
             content.length >= 8 || bytes + value.length > 2 * 1024 * 1024)
@@ -1171,7 +1176,7 @@ async function handle(message: Json) {
     case "claim": {
       if (!plugin || !plugin.active) return send({ type: "done", seq: message.seq })
       const key = mountKey(message.mount)
-      const mount = plugin.claimMounts.get(key) ?? {
+      const mount: ClaimMount = plugin.claimMounts.get(key) ?? {
         id: message.mount, claim: message.claim, part: message.part, width: message.width,
         pixelGraphics: false, cellAspect: 2, rev: 0, inflight: false, dirty: false,
       }
@@ -1179,6 +1184,8 @@ async function handle(message: Json) {
       mount.width = message.width
       mount.pixelGraphics = !!message.pixel_graphics
       mount.cellAspect = message.cell_aspect_milli / 1000 || 2
+      mount.cellPixelWidth = message.cell_pixel_width
+      mount.cellPixelHeight = message.cell_pixel_height
       plugin.claimMounts.set(key, mount)
       viewClaim(plugin, mount)
       return send({ type: "done", seq: message.seq })

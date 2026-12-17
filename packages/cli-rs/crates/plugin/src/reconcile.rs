@@ -2292,10 +2292,8 @@ impl Pass<'_, '_> {
                 (code.as_any(), Extra::Code(code, text))
             }
             Node::Image { content, fit, layout, .. } => {
-                let image = ImageNode {
-                    view: opencode_ui::image::view(app).fit(image_fit(*fit)),
-                    shown: Cell::new(None),
-                };
+                let image =
+                    ImageNode { view: opencode_ui::image::view(app).fit(image_fit(*fit)), shown: Cell::new(None) };
                 image.set(ready((env.image)(content)));
                 lay_out(&image.view, layout);
                 (image.view.as_any(), Extra::Image(image))
